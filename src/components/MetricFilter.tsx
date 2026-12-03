@@ -1,5 +1,6 @@
 import { BarChart } from "lucide-react";
 import type { MetricFilterData } from "@/app/types/MetricTypes";
+import { formatLflPercentLabel } from "@/utils/formatLflPercent";
 
 type MetricFilterProps = {
     title: string;
@@ -8,6 +9,7 @@ type MetricFilterProps = {
     countDisplay?: string;
     align?: "left" | "right";
     variant?: MetricFilterData["variant"];
+    missing?: boolean;
 };
 
 // ✅ Явный тип без undefined
@@ -28,10 +30,15 @@ export function MetricFilter({
                                  countDisplay,
                                  align = "left",
                                  variant = "default", // default безопасно
+                                 missing = false,
                              }: MetricFilterProps) {
     // fallback на default, если variant undefined
     const valueColor = valueColorClasses[(variant ?? "default") as VariantKey];
-    const signedPercent = title.includes("LFL") && percent > 0 ? `+${percent}` : `${percent}`;
+    const signedPercent = title.includes("LFL")
+        ? formatLflPercentLabel(percent).replace(/%$/, "")
+        : percent > 0
+          ? `+${percent}`
+          : `${percent}`;
     const formattedCount = (() => {
         if (count == null || count <= 0) {
             return "";
@@ -45,15 +52,15 @@ export function MetricFilter({
         return ` (${normalizedCount})`;
     })();
 
+    const valueText = missing ? "—" : `${signedPercent}%${countDisplay || formattedCount}`;
+
     return (
         <div className={`flex ${align === "left" ? "justify-start" : "justify-end"} w-full`}>
             <div className="flex flex-col items-start">
                 <span className="font-medium text-[0.8rem] text-gray-900 dark:text-gray-100">{title}</span>
                 <div className={`flex items-center gap-[0.45rem] mt-[0.225rem] text-[0.8rem] ${valueColor}`}>
                     <BarChart className="w-[0.9rem] h-[0.9rem]" />
-                    <span>
-                        {signedPercent}%{(countDisplay || formattedCount)}
-                    </span>
+                    <span>{valueText}</span>
                 </div>
             </div>
         </div>

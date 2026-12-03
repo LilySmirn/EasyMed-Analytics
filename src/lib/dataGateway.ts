@@ -79,8 +79,147 @@ type DateWindow = {
     to: string;
 };
 
-const DATASET_KEY = "mock-dataset";
+type DataSourceInfo = {
+    source: "mock" | "excel";
+    datasetKey: string;
+    dataPeriod?: { from: string | null; to: string | null } | null;
+};
+
+type GetDataSourceInfoOptions = {
+    /** When true, server may load Excel to fill dataPeriod if cache is cold. */
+    ensureLoaded?: boolean;
+    /** Bypass client cache and re-fetch (e.g. after Excel warmed up). */
+    refresh?: boolean;
+};
+
+type AppointmentsPageResult = {
+    items: Appointment[];
+    total: number;
+    page: number;
+    pageSize: number;
+    source: string | null;
+};
+
+type ExcelEmployeeInfo = {
+    id: string;
+    sourceId: string;
+    position: string;
+    organizationId: string;
+    organizationKey: string;
+};
+
+export type ExcelEmployeeListItem = {
+    id: string;
+    sourceId: string;
+    position: string;
+    label: string;
+    organizationId: string;
+    organizationKey: string;
+    organizationLabel: string;
+    visitCount: number;
+    primaryCount: number;
+    repeatedCount: number;
+};
+
+export type ExcelEmployeesResponse = {
+    employees: ExcelEmployeeListItem[];
+    specialties: Array<{ value: string; label: string }>;
+    organizations: Array<{ value: string; label: string }>;
+};
+
+export type HomeMetricTotals = {
+    visits: number;
+    primaryVisits: number;
+    repeatedVisits: number;
+    revenue: number;
+    averageCheck: number | null;
+};
+
+export type HomeLflMetric = {
+    available: boolean;
+    percent: number | null;
+    currentValue: number | null;
+    previousValue: number | null;
+    absoluteChange: number | null;
+    currentPeriod: { from: string; to: string } | null;
+    previousPeriod: { from: string; to: string } | null;
+    reason: string | null;
+    reasonText: string | null;
+};
+
+export type ExcelHomeMetricsResponse = {
+    source: "excel";
+    totals: HomeMetricTotals;
+    previousTotals: HomeMetricTotals | null;
+    currentPeriod: { from: string; to: string } | null;
+    previousPeriod: { from: string; to: string } | null;
+    lfl: Record<string, HomeLflMetric>;
+    byOrganization: Array<HomeMetricTotals & { organizationKey: string }>;
+    availableCardTitles: string[];
+    unavailableCardTitles: string[];
+    descriptions: Record<string, string>;
+};
+
+export type MockHomeMetricsResponse = {
+    source: "mock";
+    rawCards: Record<
+        string,
+        {
+            factValue: number;
+            planValue?: number;
+            lflValue?: number;
+            rightFilterValue?: number;
+            displayValue?: string;
+            leftFilterCountDisplay?: string;
+            description?: string;
+        }
+    >;
+    lfl: Record<
+        string,
+        Record<
+            string,
+            {
+                percent: number;
+                count: number;
+                variant?: "default" | "error" | "success" | "warning";
+            }
+        >
+    >;
+};
+
+export type HomeMetricsResponse = ExcelHomeMetricsResponse | MockHomeMetricsResponse;
+
+const MOCK_DATASET_KEY = "mock-dataset";
+const EXCEL_DATASET_KEY = "excel-dataset";
 const DATE_RANGE_STORAGE_KEY = "filters:dateRange";
+const DATA_SOURCE_STORAGE_KEY = "dataSource:active";
+
+let cachedDataSourceInfo: DataSourceInfo | null = null;
+let dataSourceInfoInflightLight: Promise<DataSourceInfo> | null = null;
+let dataSourceInfoInflightEnsure: Promise<DataSourceInfo> | null = null;
+
+function getClientEnvDataSource(): "mock" | "excel" {
+    const raw = (process.env.NEXT_PUBLIC_DATA_SOURCE ?? "mock").trim().toLowerCase();
+    return raw === "excel" ? "excel" : "mock";
+}
+
+function hasDataPeriod(info: DataSourceInfo | null): boolean {
+    return Boolean(info?.dataPeriod?.from && info.dataPeriod.to);
+}
+
+async function requestJsonWithHeaders<T>(
+    url: string,
+    init?: RequestInit
+): Promise<{ data: T; headers: Headers }> {
+    const response = await fetch(url, init);
+
+    if (!response.ok) {
+        throw new Error(`Request failed: ${response.status} (${url})`);
+    }
+
+    const data = (await response.json()) as T;
+    return { data, headers: response.headers };
+}
 
 function getTodayIso(): string {
     return toDateOnlyIso(new Date());
@@ -131,7 +270,53 @@ function getDateRangeStartIso(dateRange: DateRange | undefined): string | undefi
 }
 
 export const dataGateway = {
+    /** Sync client hint from NEXT_PUBLIC_DATA_SOURCE (no network). */
+    getClientDataSource(): "mock" | "excel" {
+        return getClientEnvDataSource();
+    },
+
     // Level 1: read current raw sources (mock routes now, backend later)
+    async getDataSourceInfo(options: GetDataSourceInfoOptions = {}): Promise<DataSourceInfo> {
+        const { ensureLoaded = false, refresh = false } = options;
+
+        if (!refresh && cachedDataSourceInfo) {
+            if (!ensureLoaded || hasDataPeriod(cachedDataSourceInfo)) {
+                return cachedDataSourceInfo;
+            }
+        }
+
+        if (!refresh) {
+            if (ensureLoaded && dataSourceInfoInflightEnsure) {
+                return dataSourceInfoInflightEnsure;
+            }
+            if (!ensureLoaded && dataSourceInfoInflightLight) {
+                return dataSourceInfoInflightLight;
+            }
+            // A light in-flight request is enough when we only need mode/datasetKey.
+            if (!ensureLoaded && dataSourceInfoInflightEnsure) {
+                return dataSourceInfoInflightEnsure;
+            }
+        }
+
+        const url = ensureLoaded ? "/api/data-source?ensureLoaded=1" : "/api/data-source";
+        const request = requestJson<DataSourceInfo>(url).then((info) => {
+            cachedDataSourceInfo = info;
+            return info;
+        });
+
+        if (ensureLoaded) {
+            dataSourceInfoInflightEnsure = request.finally(() => {
+                dataSourceInfoInflightEnsure = null;
+            });
+            return dataSourceInfoInflightEnsure;
+        }
+
+        dataSourceInfoInflightLight = request.finally(() => {
+            dataSourceInfoInflightLight = null;
+        });
+        return dataSourceInfoInflightLight;
+    },
+
     getDoctors(url = "/api/doctors") {
         return requestJson<Doctor[]>(url);
     },
@@ -156,8 +341,29 @@ export const dataGateway = {
         return requestJson<Appointment[]>(url);
     },
 
-    getAppointmentById(appointmentId: string, url = `/api/appointments/${appointmentId}`) {
-        return requestJson<AppointmentDetail[]>(url);
+    async getAppointmentsPage(url = "/api/appointments"): Promise<AppointmentsPageResult> {
+        const { data, headers } = await requestJsonWithHeaders<Appointment[]>(url);
+        return {
+            items: data,
+            total: Number(headers.get("X-Total-Count") ?? data.length),
+            page: Number(headers.get("X-Page") ?? 1),
+            pageSize: Number(headers.get("X-Page-Size") ?? data.length),
+            source: headers.get("X-Data-Source"),
+        };
+    },
+
+    async getAppointmentById(appointmentId: string, url = `/api/appointments/${appointmentId}`) {
+        const { data, headers } = await requestJsonWithHeaders<AppointmentDetail[]>(url);
+        return {
+            details: data,
+            doctorId: headers.get("X-Doctor-Id"),
+            visitDate: headers.get("X-Visit-Date"),
+            visitNumber: headers.get("X-Visit-Number")
+                ? decodeURIComponent(headers.get("X-Visit-Number") as string)
+                : null,
+            mkbCode: headers.get("X-Mkb-Code"),
+            source: headers.get("X-Data-Source"),
+        };
     },
 
     getAppointmentDetailsMap(url = "/api/appointments/details") {
@@ -168,6 +374,22 @@ export const dataGateway = {
         return requestJson<AppointmentSummary[]>(url);
     },
 
+    getEmployeeById(employeeId: string, url = `/api/employees/${encodeURIComponent(employeeId)}`) {
+        return requestJson<ExcelEmployeeInfo>(url);
+    },
+
+    getEmployees(url = "/api/employees") {
+        return requestJson<ExcelEmployeeListItem[]>(url);
+    },
+
+    getEmployeesWithMeta(url = "/api/employees?includeMeta=1") {
+        return requestJson<ExcelEmployeesResponse>(url);
+    },
+
+    getHomeMetrics(url = "/api/metrics") {
+        return requestJson<HomeMetricsResponse>(url);
+    },
+
     getRaw<T extends JsonValue>(url: string, init?: RequestInit) {
         return requestJson<T>(url, init);
     },
@@ -175,6 +397,29 @@ export const dataGateway = {
     // Level 2: build a unified payload for IndexedDB from raw sources
     async buildIndexedDbDatasetPayload(dateWindow?: DateWindow): Promise<IndexedDbDatasetPayload> {
         console.log("[buildDataset] start");
+
+        const clientSource = this.getClientDataSource();
+        const datasetKey = clientSource === "excel" ? EXCEL_DATASET_KEY : MOCK_DATASET_KEY;
+
+        if (clientSource === "excel") {
+            // Stage 1: appointments pages read Excel via API; IndexedDB is only isolated from mock.
+            const today = getTodayIso();
+            return {
+                meta: {
+                    datasetKey: EXCEL_DATASET_KEY,
+                    clinicId: "excel-demo",
+                    from: dateWindow?.from ?? today,
+                    to: dateWindow?.to ?? today,
+                    fetchedAt: new Date().toISOString(),
+                    schemaVersion: 1,
+                },
+                visits: [],
+                assignments: [],
+                nosologies: [],
+                services: [],
+                clinicalRecommendations: [],
+            };
+        }
 
         const appointmentsUrl = new URL("/api/appointments", window.location.origin);
         if (dateWindow) {
@@ -206,7 +451,7 @@ export const dataGateway = {
 
             return {
                 id: appointment.id,
-                datasetKey: DATASET_KEY,
+                datasetKey,
                 number: appointment.number,
                 date: toIsoDate(appointment.date),
                 doctorId: appointment.doctorId,
@@ -262,12 +507,12 @@ export const dataGateway = {
 
                 return {
                     id: detail.id ?? `${appointmentId}-${detail.serviceId}-${index}`,
-                    datasetKey: DATASET_KEY,
+                    datasetKey,
                     visitId: appointmentId,
                     code: detail.code,
                     name: detail.name,
-                    assigned: detail.assigned,
-                    completed: detail.completed,
+                    assigned: Boolean(detail.assigned),
+                    completed: Boolean(detail.completed),
                     reasonNotAssigned: detail.assigned ? undefined : detail.reasonNotAssigned,
                     price: parseMoney(detail.price),
                     serviceId: detail.serviceId,
@@ -318,7 +563,7 @@ export const dataGateway = {
 
         const payload: IndexedDbDatasetPayload = {
             meta: {
-                datasetKey: DATASET_KEY,
+                datasetKey,
                 clinicId: "mock-clinic",
                 from,
                 to,
@@ -347,7 +592,39 @@ export const dataGateway = {
     // Level 3: sync the unified payload into IndexedDB
     async syncIndexedDbDataset() {
         try {
-            const existingMeta = await getDatasetMeta(DATASET_KEY);
+            const clientSource = this.getClientDataSource();
+            const previousSource =
+                typeof window !== "undefined"
+                    ? localStorage.getItem(DATA_SOURCE_STORAGE_KEY)
+                    : null;
+
+            if (previousSource && previousSource !== clientSource) {
+                console.log("[syncIndexedDbDataset] data source changed, clearing IndexedDB", {
+                    previousSource,
+                    nextSource: clientSource,
+                });
+                await clearAllDatasetsFromIndexedDb();
+            }
+
+            if (typeof window !== "undefined") {
+                localStorage.setItem(DATA_SOURCE_STORAGE_KEY, clientSource);
+            }
+
+            // Excel pages read through API; IndexedDB stays isolated from mock payloads.
+            if (clientSource === "excel") {
+                const today = getTodayIso();
+                return {
+                    datasetKey: EXCEL_DATASET_KEY,
+                    clinicId: "excel-demo",
+                    from: today,
+                    to: today,
+                    fetchedAt: new Date().toISOString(),
+                    schemaVersion: 1,
+                };
+            }
+
+            const datasetKey = MOCK_DATASET_KEY;
+            const existingMeta = await getDatasetMeta(datasetKey);
             const refreshDecision = decideRefresh({
                 existingFetchedAtIso: existingMeta?.fetchedAt,
                 today: new Date(),
@@ -403,8 +680,16 @@ export const dataGateway = {
     },
 
     async ensureDateRangeCoverage(dateRange: DateRange | undefined) {
+        if (this.getClientDataSource() === "excel") {
+            return {
+                status: "skipped-excel-mode" as const,
+            };
+        }
+
+        const datasetKey = MOCK_DATASET_KEY;
+
         const requestedFrom = getDateRangeStartIso(dateRange);
-        const existingMeta = await getDatasetMeta(DATASET_KEY);
+        const existingMeta = await getDatasetMeta(datasetKey);
         const coverageDecision = decideDateRangeCoverage({
             requestedFrom,
             indexedDbFrom: existingMeta?.from,

@@ -10,6 +10,7 @@ import {
     TableRow,
     TableRoot,
 } from "@/components/Table";
+import { MissingDataValue } from "@/components/MissingDataValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
@@ -22,27 +23,33 @@ export interface Doctor {
     profession: string;
     appointments: number;
     primary: number;
-    requiredKR: number;
-    krServicesDone: number;
-    deviationPercent: number;
-    totalServices: number;
-    avgServicesPerVisit: number;
-    servicesPerVisit: number;
-    noServices: string;
-    avgBill: string;
-    revenue: string;
+    requiredKR: number | null;
+    krServicesDone: number | null;
+    deviationPercent: number | null;
+    totalServices: number | null;
+    avgServicesPerVisit: number | null;
+    servicesPerVisit: number | null;
+    noServices: string | null;
+    avgBill: string | null;
+    revenue: string | null;
     repeatAppointments: number;
-    assignedOUKRAvg: number;
-    servicesCompletedPercent: number;
-    overKR: number;
-    potentialRevenue: string;
-    lostOUKRRevenue: string;
-    lostOUKRPercent: number;
+    assignedOUKRAvg: number | null;
+    servicesCompletedPercent: number | null;
+    overKR: number | null;
+    potentialRevenue: string | null;
+    lostOUKRRevenue: string | null;
+    lostOUKRPercent: number | null;
 }
 
 interface DoctorsTableProps {
     data: Doctor[];
 }
+
+const PERCENT_KEYS = new Set<keyof Doctor>([
+    "servicesCompletedPercent",
+    "assignedOUKRAvg",
+    "lostOUKRPercent",
+]);
 
 export function DoctorsTable({ data }: DoctorsTableProps) {
     const { mode } = useMode();
@@ -53,20 +60,22 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
     const { items, requestSort, sortConfig } =
         useSortableData<Doctor>(data, "doctorsSorting");
 
-    const getCellPercentValue = (col: ColumnConfig, row: Doctor): number => {
-        return row[col.key] as number;
+    const getCellPercentValue = (col: ColumnConfig, row: Doctor): number | null => {
+        const value = row[col.key];
+        return typeof value === "number" ? value : null;
     };
 
     const formatCellValue = (col: ColumnConfig, row: Doctor) => {
         const value = row[col.key];
-        if (
-            (col.key === "servicesCompletedPercent" ||
-                col.key === "assignedOUKRAvg" ||
-                col.key === "lostOUKRPercent") &&
-            typeof value === "number"
-        ) {
-            return `${getCellPercentValue(col, row)} %`;
+
+        if (value == null || value === "") {
+            return <MissingDataValue />;
         }
+
+        if (PERCENT_KEYS.has(col.key) && typeof value === "number") {
+            return `${value} %`;
+        }
+
         return value;
     };
 
@@ -92,42 +101,57 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                 </TableHead>
 
                 <TableBody>
-                    {items.map((doc, index) => (
-                        <TableRow key={doc.id} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                            {columns.map((col) => (
-                                <TableCell
-                                    key={String(col.key)}
-                                    className={`
+                    {items.length === 0 ? (
+                        <TableRow>
+                            <TableCell
+                                colSpan={columns.length}
+                                className="text-center text-gray-500 py-8"
+                            >
+                                Нет данных по выбранным фильтрам
+                            </TableCell>
+                        </TableRow>
+                    ) : (
+                        items.map((doc, index) => (
+                            <TableRow key={doc.id} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                                {columns.map((col) => {
+                                    const percentValue = getCellPercentValue(col, doc);
+                                    const colorClass =
+                                        col.color && percentValue != null
+                                            ? getPercentColor(
+                                                  percentValue,
+                                                  col.color === "reverse" ? "reverse" : undefined
+                                              )
+                                            : "";
+
+                                    return (
+                                        <TableCell
+                                            key={String(col.key)}
+                                            className={`
                                         ${col.minWidth ?? ""} ${col.maxWidth ?? ""} 
                                         whitespace-normal break-words
                                          ${col.key === "fullName" ? "whitespace-nowrap break-normal" : ""}
-                                        ${col.color
-                                        ? getPercentColor(
-                                            getCellPercentValue(col, doc),
-                                            col.color === "reverse"
-                                                ? "reverse"
-                                                : undefined
-                                        )
-                                        : ""}
+                                        ${colorClass}
                                     `}
-                                >
-                                    {col.link ? (
-                                        <Link
-                                            href={{
-                                                pathname: "/appointments",
-                                                query: { id: doc.id },
-                                            }}
-                                            className="text-blue-600 hover:underline"
                                         >
-                                            {formatCellValue(col, doc)}
-                                        </Link>
-                                    ) : (
-                                        formatCellValue(col, doc)
-                                    )}
-                                </TableCell>
-                            ))}
-                        </TableRow>
-                    ))}
+                                            {col.link ? (
+                                                <Link
+                                                    href={{
+                                                        pathname: "/appointments",
+                                                        query: { id: doc.id },
+                                                    }}
+                                                    className="text-blue-600 hover:underline"
+                                                >
+                                                    {formatCellValue(col, doc)}
+                                                </Link>
+                                            ) : (
+                                                formatCellValue(col, doc)
+                                            )}
+                                        </TableCell>
+                                    );
+                                })}
+                            </TableRow>
+                        ))
+                    )}
                 </TableBody>
             </Table>
         </TableRoot>

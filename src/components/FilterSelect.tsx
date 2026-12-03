@@ -19,6 +19,7 @@ interface FilterSelectProps {
     onChange?: (value: string) => void;
     onMultiChange?: (values: string[]) => void;
     multiple?: boolean;
+    disabled?: boolean;
 }
 
 const isSearchableKey = (key: string) => key.length === 1 && !/[^\w\sа-яё-]/i.test(key);
@@ -31,6 +32,7 @@ export function FilterSelect({
                                  onChange,
                                  onMultiChange,
                                  multiple = false,
+                                 disabled = false,
                              }: FilterSelectProps) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
@@ -134,21 +136,30 @@ export function FilterSelect({
     };
 
     return (
-        <div className="flex flex-col">
+        <div className={cx("flex flex-col", disabled && "opacity-50")}>
             <label className="mb-1 ml-1 text-sm text-gray-500">{label}</label>
 
-            <Popover open={open} onOpenChange={setOpen}>
+            <Popover
+                open={disabled ? false : open}
+                onOpenChange={(nextOpen) => {
+                    if (disabled) return;
+                    setOpen(nextOpen);
+                }}
+            >
                 <PopoverTrigger asChild>
                     <div
                         role="combobox"
                         aria-expanded={open}
-                        tabIndex={0}
-                        onKeyDown={!open ? handleClosedTriggerKeyDown : undefined}
+                        aria-disabled={disabled}
+                        tabIndex={disabled ? -1 : 0}
+                        onKeyDown={!open && !disabled ? handleClosedTriggerKeyDown : undefined}
                         className={cx(
                             "flex h-10 w-48 items-center justify-between rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs outline-hidden transition dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50",
-                            "hover:bg-gray-50 dark:hover:bg-gray-900/60",
+                            disabled
+                                ? "cursor-not-allowed bg-gray-100 text-gray-400 dark:bg-gray-900"
+                                : "hover:bg-gray-50 dark:hover:bg-gray-900/60",
                             open && "border-blue-500 ring-2 ring-blue-200 dark:border-blue-700 dark:ring-blue-700/30",
-                            !open && focusInput
+                            !open && !disabled && focusInput
                         )}
                     >
                         <div className="flex min-w-0 flex-1 items-center gap-2">

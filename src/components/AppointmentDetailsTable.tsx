@@ -10,28 +10,51 @@ import {
     TableRow,
     TableRoot,
 } from "@/components/Table";
+import { MissingDataValue } from "@/components/MissingDataValue";
 
 export interface AppointmentDetail {
     id: string;
     serviceId: string;
     code: string;
     name: string;
-    assigned: boolean;
+    assigned: boolean | null;
     reasonNotAssigned: string;
-    price: string;
-    completed: boolean;
-    isClinicalRecommendation: boolean;
-    isRequiredByClinicalRecommendation: boolean;
+    price: string | null;
+    completed: boolean | null;
+    isClinicalRecommendation: boolean | null;
+    isRequiredByClinicalRecommendation: boolean | null;
+    missingMetricsHint?: string;
 }
 
 interface Props {
     data: AppointmentDetail[];
 }
 
+function YesNoOrMissing({ value }: { value: boolean | null }) {
+    if (value == null) {
+        return <MissingDataValue />;
+    }
+
+    return <>{value ? "Да" : "Нет"}</>;
+}
+
 export function AppointmentDetailsTable({ data }: Props) {
-    const mandatoryServicesData = data.filter(d => d.isClinicalRecommendation && d.isRequiredByClinicalRecommendation);
-    const indicationServicesData = data.filter(d => d.isClinicalRecommendation && !d.isRequiredByClinicalRecommendation);
-    const nonClinicalData = data.filter(d => !d.isClinicalRecommendation);
+    const hasClinicalFlags = data.some(
+        (item) =>
+            item.isClinicalRecommendation != null ||
+            item.isRequiredByClinicalRecommendation != null
+    );
+
+    const mandatoryServicesData = data.filter(
+        (d) => d.isClinicalRecommendation === true && d.isRequiredByClinicalRecommendation === true
+    );
+    const indicationServicesData = data.filter(
+        (d) => d.isClinicalRecommendation === true && d.isRequiredByClinicalRecommendation !== true
+    );
+    const nonClinicalData = data.filter((d) => d.isClinicalRecommendation === false);
+    const unclassifiedData = data.filter(
+        (d) => d.isClinicalRecommendation == null && d.isRequiredByClinicalRecommendation == null
+    );
 
     const renderGroup = (title: string, groupData: AppointmentDetail[]) => {
         if (groupData.length === 0) return null;
@@ -44,19 +67,35 @@ export function AppointmentDetailsTable({ data }: Props) {
                     </TableCell>
                 </TableRow>
 
-                {groupData.map(d => (
+                {groupData.map((d) => (
                     <TableRow key={d.id}>
                         <TableCell>{d.name}</TableCell>
-                        <TableCell className="text-center">{d.assigned ? "Да" : "Нет"}</TableCell>
-                        <TableCell className="text-center">{d.assigned ? "-" : d.reasonNotAssigned}</TableCell>
-                        <TableCell className="text-center">{d.price}</TableCell>
                         <TableCell className="text-center">
-                            {d.assigned ? (d.completed ? "Да" : "Нет") : "-"}
+                            <YesNoOrMissing value={d.assigned} />
+                        </TableCell>
+                        <TableCell className="text-center">
+                            {d.assigned === true ? (
+                                "-"
+                            ) : (
+                                <MissingDataValue
+                                    value={d.assigned == null ? null : d.reasonNotAssigned}
+                                />
+                            )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                            <MissingDataValue value={d.price} />
+                        </TableCell>
+                        <TableCell className="text-center">
+                            {d.assigned === false ? (
+                                "-"
+                            ) : (
+                                <YesNoOrMissing value={d.completed} />
+                            )}
                         </TableCell>
                     </TableRow>
-                    ))}
+                ))}
             </>
-    );
+        );
     };
 
     return (
@@ -72,11 +111,25 @@ export function AppointmentDetailsTable({ data }: Props) {
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {renderGroup("Обязательные услуги", mandatoryServicesData)}
-                    {renderGroup("Услуги по показаниям", indicationServicesData)}
-                    {renderGroup("Не по клиническим рекомендациям", nonClinicalData)}
+                    {data.length === 0 ? (
+                        <TableRow>
+                            <TableCell colSpan={5} className="text-center text-gray-500">
+                                <MissingDataValue value={null} />
+                                <span className="ml-2 text-sm">Нет связанных услуг в текущей выгрузке</span>
+                            </TableCell>
+                        </TableRow>
+                    ) : hasClinicalFlags ? (
+                        <>
+                            {renderGroup("Обязательные услуги", mandatoryServicesData)}
+                            {renderGroup("Услуги по показаниям", indicationServicesData)}
+                            {renderGroup("Не по клиническим рекомендациям", nonClinicalData)}
+                            {renderGroup("Услуги из выгрузки (без статуса КР)", unclassifiedData)}
+                        </>
+                    ) : (
+                        renderGroup("Услуги из выгрузки", unclassifiedData)
+                    )}
                 </TableBody>
             </Table>
         </TableRoot>
-);
+    );
 }

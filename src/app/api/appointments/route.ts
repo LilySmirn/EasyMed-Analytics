@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { isExcelDataSource } from "@/lib/dataSource";
+import { queryExcelAppointments } from "@/lib/excelDataset/appointments";
 
 type Appointment = {
     id: string;
@@ -902,8 +904,36 @@ const appointments: Appointment[] = [
 export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const doctorId = searchParams.get("doctorId");
-    const from = searchParams.get("from");
-    const to = searchParams.get("to");
+    const from = searchParams.get("from") ?? searchParams.get("dateFrom");
+    const to = searchParams.get("to") ?? searchParams.get("dateTo");
+
+    if (isExcelDataSource()) {
+        const result = await queryExcelAppointments({
+            doctorId,
+            doctor: searchParams.get("doctor"),
+            from,
+            to,
+            dateFrom: searchParams.get("dateFrom"),
+            dateTo: searchParams.get("dateTo"),
+            type: searchParams.get("type"),
+            specialty: searchParams.get("specialty"),
+            branch: searchParams.get("branch"),
+            nosology: searchParams.get("nosology"),
+            sort: searchParams.get("sort"),
+            order: searchParams.get("order"),
+            page: searchParams.get("page"),
+            pageSize: searchParams.get("pageSize"),
+        });
+
+        return NextResponse.json(result.items, {
+            headers: {
+                "X-Total-Count": String(result.total),
+                "X-Page": String(result.page),
+                "X-Page-Size": String(result.pageSize),
+                "X-Data-Source": "excel",
+            },
+        });
+    }
 
     const toLocalDayTime = (value: string | null): number | undefined => {
         if (!value) {
@@ -969,5 +999,10 @@ export async function GET(request: Request) {
         insurance: null,
     }));
 
-    return NextResponse.json(normalizedAppointments);
+    return NextResponse.json(normalizedAppointments, {
+        headers: {
+            "X-Total-Count": String(normalizedAppointments.length),
+            "X-Data-Source": "mock",
+        },
+    });
 }

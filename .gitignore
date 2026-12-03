@@ -26,7 +26,12 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+.env
 .env*.local
+
+# clinic demo Excel dumps (must not be published or bundled)
+/data/clinic-import/*.xlsx
+/data/clinic-import/*.xls
 
 # vercel
 .vercel

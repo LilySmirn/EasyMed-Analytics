@@ -1,23 +1,51 @@
 import { NextResponse } from "next/server";
+import type { NosologyDoctor } from "@/components/NosologyDoctorsTable";
+import { isExcelDataSource } from "@/lib/dataSource";
+import {
+    queryExcelNosologyDoctors,
+    type ExcelNosologyDoctorListItem,
+} from "@/lib/excelDataset/nosologies";
+
+function mapExcelNosologyDoctor(item: ExcelNosologyDoctorListItem): NosologyDoctor {
+    return {
+        id: item.id,
+        name: item.label,
+        diagnosesCount: item.diagnosesCount,
+        requiredServices: null,
+        assignPercent: null,
+        completionPercent: null,
+        deviationPercent: null,
+        revenue: null,
+        lostRevenue: null,
+        avgAssign: null,
+    };
+}
 
 export async function GET(
     req: Request,
     { params }: { params: { id: string } }
 ) {
     const { id } = params;
+    const nosologyId = decodeURIComponent(id);
 
-    type NosologyDoctor = {
-        id: string;
-        name: string;
-        diagnosesCount: number;
-        requiredServices: number;
-        assignPercent: number;
-        completionPercent: number;
-        deviationPercent: number;
-        revenue: string;
-        lostRevenue: string;
-        avgAssign: number;
-    };
+    if (isExcelDataSource()) {
+        const { searchParams } = new URL(req.url);
+        const doctors = await queryExcelNosologyDoctors(nosologyId, {
+            branch: searchParams.get("branch"),
+            specialty: searchParams.get("specialty"),
+            type: searchParams.get("type"),
+            doctor: searchParams.get("doctor"),
+            dateFrom: searchParams.get("dateFrom") ?? searchParams.get("from"),
+            dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
+        });
+
+        return NextResponse.json(doctors.map(mapExcelNosologyDoctor), {
+            headers: {
+                "X-Data-Source": "excel",
+                "X-Total-Count": String(doctors.length),
+            },
+        });
+    }
 
     const doctorsByNosology: Record<string, NosologyDoctor[]> = {
         "1": [
@@ -670,6 +698,6 @@ export async function GET(
         ],
     };
 
-    const doctors = doctorsByNosology[id] || [];
+    const doctors = doctorsByNosology[nosologyId] || [];
     return NextResponse.json(doctors);
 }

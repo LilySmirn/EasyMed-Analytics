@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppointmentsTable, Appointment } from '@/components/AppointmentsTable';
 import { BackButton } from "@/components/BackButton";
@@ -9,10 +10,14 @@ import { Doctor } from "@/components/DoctorsTable/DoctorsTable";
 import { NosologyDoctor } from "@/components/NosologyDoctorsTable";
 import { Specialty } from "@/components/SpecialtiesTable/SpecialtiesTable";
 import { applyFilters, FilterValue } from "@/utils/applyFilters";
-import { buildUrlWithTopFilters } from "@/utils/topFiltersQuery";
-import { dataGateway } from "@/lib/dataGateway";
+import { ExcelDataPeriodHint } from "@/components/ExcelDataPeriodHint";
+import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
+import { dataGateway, type ExcelEmployeeListItem } from "@/lib/dataGateway";
+import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
 
 type DrawerDoctor = Doctor & { city?: string; department?: string };
+
+const DEFAULT_PAGE_SIZE = 50;
 
 export default function AppointmentsPageInner() {
     const searchParams = useSearchParams();
@@ -21,11 +26,20 @@ export default function AppointmentsPageInner() {
     const specialtyName = searchParams.get('specialty');
 
     const [appointments, setAppointments] = useState<Appointment[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [sortKey, setSortKey] = useState<"date" | "number">("date");
+    const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+    const [loading, setLoading] = useState(Boolean(doctorId));
     const [doctorName, setDoctorName] = useState<string | null>(null);
+    const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
+    const [sourceReady] = useState(true);
 
     const { setItems, setCurrentId } = useInlineDrawer();
-    const { filters } = useFilters();
+    const { filters, dateRange, filtersReady } = useFilters();
+
+    // Navigation context (id / specialty / nosology) stays in the URL only — never written to
+    // global TopFilters localStorage. Menu links without these params clear the context.
 
     useEffect(() => {
         if (doctorId) {
@@ -42,35 +56,210 @@ export default function AppointmentsPageInner() {
     }, [doctorId, setCurrentId, specialtyName]);
 
     useEffect(() => {
-        if (!doctorId) return;
+        setPage(1);
+    }, [doctorId, filters, dateRange, nosologyId, specialtyName]);
+
+    const handleSortChange = useCallback((key: string) => {
+        const normalizedKey = key === "number" ? "number" : "date";
+        setPage(1);
+        setSortKey((currentKey) => {
+            if (currentKey === normalizedKey) {
+                setSortOrder((currentOrder) => (currentOrder === "asc" ? "desc" : "asc"));
+                return currentKey;
+            }
+            setSortOrder("asc");
+            return normalizedKey;
+        });
+    }, []);
+
+    const loadAppointments = useCallback(async () => {
+        if (!doctorId || !sourceReady || !filtersReady) return;
 
         setLoading(true);
 
-        const url = buildUrlWithTopFilters('/api/appointments', filters, { doctorId });
+        try {
+            const filterDoctorIds = Array.isArray(filters.doctor) ? filters.doctor : [];
+            // Page doctor is navigation context; TopFilters doctor further restricts when set.
+            const effectiveDoctorIds =
+                filterDoctorIds.length > 0
+                    ? filterDoctorIds.includes(doctorId)
+                        ? [doctorId]
+                        : []
+                    : [doctorId];
 
-        dataGateway.getAppointments(url)
-            .then((data) => setAppointments(data))
-            .finally(() => setLoading(false));
-    }, [doctorId, filters]);
+            const filtersWithoutDoctor = { ...filters, doctor: [] as string[] };
+
+            const url = buildUrlWithTopFilters("/api/appointments", filtersWithoutDoctor, {
+                dateRange,
+                extraParams: {
+                    doctorId: effectiveDoctorIds.join(","),
+                    page,
+                    pageSize: DEFAULT_PAGE_SIZE,
+                    sort: sortKey,
+                    order: sortOrder,
+                    ...(nosologyId ? { nosology: nosologyId } : {}),
+                    // URL specialty is page context and must win over global specialty filter.
+                    ...(specialtyName ? { specialty: specialtyName } : {}),
+                },
+            });
+
+            const result = await dataGateway.getAppointmentsPage(url);
+            setAppointments(result.items);
+            setTotal(result.total);
+        } finally {
+            setLoading(false);
+        }
+    }, [
+        dateRange,
+        doctorId,
+        filters,
+        filtersReady,
+        nosologyId,
+        page,
+        sortKey,
+        sortOrder,
+        sourceReady,
+        specialtyName,
+    ]);
 
     useEffect(() => {
-        if (!doctorId) {
+        void loadAppointments();
+    }, [loadAppointments]);
+
+    useEffect(() => {
+        if (!doctorId || !sourceReady) {
             setDoctorName(null);
             return;
         }
 
-        dataGateway.getDoctors(buildUrlWithTopFilters('/api/doctors', filters))
-            .then((data: Doctor[]) => {
-                const doctor = data.find((item) => item.id === doctorId);
-                setDoctorName(doctor?.fullName ?? null);
-            })
-            .catch(() => setDoctorName(null));
-    }, [doctorId, filters]);
+        let cancelled = false;
+
+        async function resolveDoctorName(activeDoctorId: string) {
+            if (dataSource === "excel") {
+                try {
+                    const employee = await dataGateway.getEmployeeById(activeDoctorId);
+                    if (!cancelled) {
+                        setDoctorName(
+                            employee
+                                ? formatEmployeeLabel(employee.position, employee.sourceId)
+                                : `сотрудник ${activeDoctorId}`
+                        );
+                    }
+                } catch {
+                    if (!cancelled) {
+                        setDoctorName(`сотрудник ${activeDoctorId}`);
+                    }
+                }
+                return;
+            }
+
+            try {
+                const data = await dataGateway.getDoctors(
+                    buildUrlWithTopFilters('/api/doctors', filters, { dateRange })
+                );
+                const doctor = data.find((item) => item.id === activeDoctorId);
+                if (!cancelled) {
+                    setDoctorName(doctor?.fullName ?? null);
+                }
+            } catch {
+                if (!cancelled) {
+                    setDoctorName(null);
+                }
+            }
+        }
+
+        void resolveDoctorName(doctorId);
+
+        return () => {
+            cancelled = true;
+        };
+    }, [dataSource, dateRange, doctorId, filters, sourceReady]);
 
     useEffect(() => {
-        if (nosologyId) {
-            dataGateway.getNosologyDoctors(nosologyId, buildUrlWithTopFilters(`/api/nosologies/${nosologyId}/doctors`, filters))
-                .then((data: NosologyDoctor[]) => {
+        if (!sourceReady || !filtersReady) return;
+
+        let cancelled = false;
+
+        async function loadDrawerItems() {
+            if (dataSource === "excel") {
+                try {
+                    // Keep doctor list independent from calendar; date filters apply to visits.
+                    // Prefer URL specialty so the left panel matches the specialties → appointments flow.
+                    const filtersForDrawer = specialtyName
+                        ? { ...filters, specialty: [specialtyName] }
+                        : filters;
+
+                    if (nosologyId) {
+                        // Full export period for the nosology doctor catalog; org/specialty still apply.
+                        const doctors = await dataGateway.getNosologyDoctors(
+                            encodeURIComponent(nosologyId),
+                            buildUrlWithTopFilters(
+                                `/api/nosologies/${encodeURIComponent(nosologyId)}/doctors`,
+                                filtersForDrawer
+                            )
+                        );
+                        if (cancelled) return;
+
+                        const drawerItems: InlineDrawerItem[] = doctors.map(
+                            (doctor: NosologyDoctor) => ({
+                                id: doctor.id,
+                                name: doctor.name,
+                                url: {
+                                    pathname: "/appointments",
+                                    query: {
+                                        id: doctor.id,
+                                        nosology: nosologyId,
+                                        ...(specialtyName ? { specialty: specialtyName } : {}),
+                                    },
+                                },
+                            })
+                        );
+
+                        setItems(drawerItems);
+                        return;
+                    }
+
+                    const url = buildUrlWithTopFilters('/api/employees', filtersForDrawer);
+                    const employees = await dataGateway.getEmployees(url);
+                    if (cancelled) return;
+
+                    const drawerItems: InlineDrawerItem[] = employees.map(
+                        (employee: ExcelEmployeeListItem) => ({
+                            id: employee.id,
+                            name: employee.label,
+                            url: {
+                                pathname: '/appointments',
+                                query: {
+                                    id: employee.id,
+                                    ...(specialtyName ? { specialty: specialtyName } : {}),
+                                },
+                            },
+                        })
+                    );
+
+                    setItems(drawerItems);
+                } catch (error) {
+                    console.error('[AppointmentsPageInner] Failed to load excel employees', error);
+                    if (!cancelled) {
+                        setItems([]);
+                    }
+                }
+                return;
+            }
+
+            if (nosologyId) {
+                dataGateway.getNosologyDoctors(
+                    encodeURIComponent(nosologyId),
+                    buildUrlWithTopFilters(
+                        `/api/nosologies/${encodeURIComponent(nosologyId)}/doctors`,
+                        filters,
+                        {
+                            dateRange,
+                        }
+                    )
+                ).then((data: NosologyDoctor[]) => {
+                    if (cancelled) return;
+
                     const drawerItems: InlineDrawerItem[] = data.map((doctor) => ({
                         id: doctor.id,
                         name: doctor.name,
@@ -86,52 +275,97 @@ export default function AppointmentsPageInner() {
                     setItems(drawerItems);
                 });
 
-            return;
-        }
+                return;
+            }
 
-        if (specialtyName) {
-            dataGateway.getSpecialties(buildUrlWithTopFilters('/api/specialities', filters))
-                .then((data: Specialty[]) => {
-                    const drawerItems: InlineDrawerItem[] = data.map((specialty) => ({
-                        id: specialty.name,
-                        name: specialty.name,
-                        url: {
-                            pathname: '/appointments',
-                            query: { specialty: specialty.name },
+            if (specialtyName) {
+                dataGateway
+                    .getSpecialties(
+                        buildUrlWithTopFilters('/api/specialities', filters, { dateRange })
+                    )
+                    .then((data: Specialty[]) => {
+                        if (cancelled) return;
+
+                        const drawerItems: InlineDrawerItem[] = data.map((specialty) => ({
+                            id: specialty.name,
+                            name: specialty.name,
+                            url: {
+                                pathname: '/appointments',
+                                query: { specialty: specialty.name },
+                            },
+                        }));
+
+                        setItems(drawerItems);
+                    });
+
+                return;
+            }
+
+            dataGateway
+                .getDoctors(buildUrlWithTopFilters('/api/doctors', filters, { dateRange }))
+                .then((data: DrawerDoctor[]) => {
+                    if (cancelled) return;
+
+                    const drawerFiltered = applyFilters<DrawerDoctor>(data, filters, {
+                        specialty: { field: "profession" },
+                        type: {
+                            custom: (item: DrawerDoctor, value: FilterValue) => {
+                                if (value === "first") return item.primary > 0;
+                                if (value === "second") return item.appointments - item.primary > 0;
+                                return true;
+                            },
                         },
+                    });
+
+                    const drawerItems: InlineDrawerItem[] = drawerFiltered.map((doc) => ({
+                        id: doc.id,
+                        name: doc.fullName,
+                        url: `/appointments?id=${doc.id}`,
                     }));
 
                     setItems(drawerItems);
                 });
-
-            return;
         }
 
-        dataGateway.getDoctors(buildUrlWithTopFilters('/api/doctors', filters))
-            .then((data: DrawerDoctor[]) => {
-                const drawerFiltered = applyFilters<DrawerDoctor>(data, filters, {
-                    specialty: { field: "profession" },
-                    type: {
-                        custom: (item: DrawerDoctor, value: FilterValue) => {
-                            if (value === "first") return item.primary > 0;
-                            if (value === "second") return item.appointments - item.primary > 0;
-                            return true;
-                        },
-                    },
-                });
+        void loadDrawerItems();
 
-                const drawerItems: InlineDrawerItem[] = drawerFiltered.map((doc) => ({
-                    id: doc.id,
-                    name: doc.fullName,
-                    url: `/appointments?id=${doc.id}`,
-                }));
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        dataSource,
+        dateRange,
+        filters,
+        filtersReady,
+        nosologyId,
+        setItems,
+        sourceReady,
+        specialtyName,
+    ]);
 
-                setItems(drawerItems);
-            });
-    }, [filters, nosologyId, setItems, specialtyName]);
+    if (!sourceReady) {
+        return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
+    }
 
-    if (!doctorId) return <div className="px-4 py-6 sm:px-6 lg:px-4">Не указан ID доктора</div>;
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
+    if (!doctorId) {
+        return (
+            <div className="px-4 py-6 sm:px-6 lg:px-4">
+                <div className="flex items-center gap-2 mb-6">
+                    <BackButton />
+                    <h1 className="text-2xl font-bold">
+                        {specialtyName
+                            ? `Врачи специальности ${specialtyName}`
+                            : "Приёмы"}
+                    </h1>
+                </div>
+                <p className="text-sm text-gray-600">Выберите врача из списка</p>
+            </div>
+        );
+    }
+
+    if (loading) {
+        return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
+    }
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
@@ -142,7 +376,17 @@ export default function AppointmentsPageInner() {
                 </h1>
             </div>
 
-            <AppointmentsTable data={appointments} />
+            {dataSource === "excel" && total === 0 ? <ExcelDataPeriodHint empty /> : null}
+
+            <AppointmentsTable
+                data={appointments}
+                total={total}
+                page={page}
+                pageSize={DEFAULT_PAGE_SIZE}
+                onPageChange={setPage}
+                sortConfig={{ key: sortKey, direction: sortOrder }}
+                onSortChange={handleSortChange}
+            />
         </div>
     );
 }

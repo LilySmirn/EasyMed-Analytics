@@ -1,5 +1,36 @@
 import { NextResponse } from "next/server";
 import type { Doctor } from "@/components/DoctorsTable/DoctorsTable";
+import { isExcelDataSource } from "@/lib/dataSource";
+import {
+    queryExcelEmployees,
+    type ExcelEmployeeListItem,
+} from "@/lib/excelDataset/employees";
+
+function mapExcelEmployeeToDoctor(employee: ExcelEmployeeListItem): Doctor {
+    return {
+        id: employee.id,
+        fullName: employee.label,
+        profession: employee.position,
+        appointments: employee.visitCount,
+        primary: employee.primaryCount,
+        repeatAppointments: employee.repeatedCount,
+        requiredKR: null,
+        krServicesDone: null,
+        deviationPercent: null,
+        totalServices: null,
+        avgServicesPerVisit: null,
+        servicesPerVisit: null,
+        noServices: null,
+        assignedOUKRAvg: null,
+        servicesCompletedPercent: null,
+        overKR: null,
+        avgBill: null,
+        revenue: null,
+        potentialRevenue: null,
+        lostOUKRRevenue: null,
+        lostOUKRPercent: null,
+    };
+}
 
 const doctors: Doctor[] = [
     {
@@ -924,6 +955,25 @@ const doctors: Doctor[] = [
     },
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
+    if (isExcelDataSource()) {
+        const { searchParams } = new URL(request.url);
+        const employees = await queryExcelEmployees({
+            branch: searchParams.get("branch"),
+            specialty: searchParams.get("specialty"),
+            type: searchParams.get("type"),
+            doctor: searchParams.get("doctor"),
+            dateFrom: searchParams.get("dateFrom") ?? searchParams.get("from"),
+            dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
+        });
+
+        return NextResponse.json(employees.map(mapExcelEmployeeToDoctor), {
+            headers: {
+                "X-Data-Source": "excel",
+                "X-Total-Count": String(employees.length),
+            },
+        });
+    }
+
     return NextResponse.json(doctors);
 }

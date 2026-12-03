@@ -5,8 +5,10 @@ type MetricBarProps = {
     metric: Metric;
     total?: number;
     centralValueOnly?: boolean;
-    unit?: string; // новая единица
+    unit?: string;
     description?: string;
+    factDisplay?: string;
+    planDisplay?: string;
 };
 
 function getVariantByValue(value?: number) {
@@ -16,21 +18,42 @@ function getVariantByValue(value?: number) {
     return "default";
 }
 
-export function MetricBar({ metric, total, centralValueOnly = false, unit }: MetricBarProps) {
+export function MetricBar({
+    metric,
+    total,
+    centralValueOnly = false,
+    unit,
+    factDisplay,
+    planDisplay,
+}: MetricBarProps) {
     const factCount = total ? Math.round((metric.value / 100) * total) : metric.value;
-    const variant = getVariantByValue(metric.value);
+    const variant = metric.variant ?? getVariantByValue(metric.value);
     const unitText = unit ? ` ${unit}` : "";
-    const centralValue = metric.displayValue ?? (unit ? `${metric.value}${unit === "%" ? "%" : ` ${unit}`}` : `${metric.value}%`);
-    const shouldShowProgressBar = !(centralValueOnly && total == null);
+    const centralValue =
+        metric.displayValue ??
+        (unit ? `${metric.value}${unit === "%" ? "%" : ` ${unit}`}` : `${metric.value}%`);
+    const hasExplicitPlanRow = factDisplay != null || planDisplay != null;
+    const shouldShowProgressBar = !(centralValueOnly && total == null && !hasExplicitPlanRow);
 
     return (
         <div>
             {centralValueOnly ? (
                 <div className="text-center font-bold text-[27px] mb-[0.225rem]">{centralValue}</div>
+            ) : hasExplicitPlanRow ? (
+                <div className="flex justify-between font-bold text-[27px] mb-[0.225rem]">
+                    <span>{factDisplay ?? ""}</span>
+                    <span>{planDisplay ?? ""}</span>
+                </div>
             ) : total ? (
                 <div className="flex justify-between font-bold text-[27px] mb-[0.225rem]">
-                    <span>{factCount}{unitText}</span>
-                    <span>{total}{unitText}</span>
+                    <span>
+                        {factCount}
+                        {unitText}
+                    </span>
+                    <span>
+                        {total}
+                        {unitText}
+                    </span>
                 </div>
             ) : null}
 

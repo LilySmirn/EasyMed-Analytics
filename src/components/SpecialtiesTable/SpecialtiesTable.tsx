@@ -10,46 +10,53 @@ import {
     TableRow,
     TableRoot,
 } from "@/components/Table";
+import { MissingDataValue } from "@/components/MissingDataValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
-import { useMode } from "@/context/ModeContext"; // ✅ добавляем контекст
+import { useMode } from "@/context/ModeContext";
 
 export interface Specialty {
     id: string;
     name: string;
 
     appointments: number;
-    noServices: number;
+    noServices: number | null;
 
-    requiredKR: number;
-    assignedOUKRAvg: number;
-    servicesCompletedPercent: number;
-    deviationOUKRPercent: number;
+    requiredKR: number | null;
+    assignedOUKRAvg: number | null;
+    servicesCompletedPercent: number | null;
+    deviationOUKRPercent: number | null;
 
-    avgOUKRAssign: number;
-    avgNosologyAssign: number;
-    avgServicesPerVisit: number;
+    avgOUKRAssign: number | null;
+    avgNosologyAssign: number | null;
+    avgServicesPerVisit: number | null;
 
-    totalServices: number;
-    overKR: number;
+    totalServices: number | null;
+    overKR: number | null;
 
-    revenue: string;
-    avgBill: string;
-    potentialRevenue: string;
-    lostOUKRRevenue: string;
-    lostOUKRPercent: number;
+    revenue: string | null;
+    avgBill: string | null;
+    potentialRevenue: string | null;
+    lostOUKRRevenue: string | null;
+    lostOUKRPercent: number | null;
 }
 
 interface Props {
     data: Specialty[];
-    useFinance?: boolean; // можно оставить, если нужен override
+    useFinance?: boolean;
 }
 
+const PERCENT_KEYS = new Set<keyof Specialty>([
+    "servicesCompletedPercent",
+    "assignedOUKRAvg",
+    "lostOUKRPercent",
+]);
+
 export function SpecialtiesTable({ data, useFinance }: Props) {
-    const { mode } = useMode(); // получаем глобальный режим
-    const isFinance = useFinance ?? (mode === "finance"); // если пропс не передан, берем из контекста
+    const { mode } = useMode();
+    const isFinance = useFinance ?? (mode === "finance");
 
     const columns: ColumnConfig[] = (isFinance ? financeColumns : qualityColumns).filter((col) => !col.hidden);
     const { items, requestSort, sortConfig } =
@@ -57,14 +64,15 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
 
     const formatCellValue = (col: ColumnConfig, spec: Specialty) => {
         const value = spec[col.key];
-        if (
-            (col.key === "servicesCompletedPercent" ||
-                col.key === "assignedOUKRAvg" ||
-                col.key === "lostOUKRPercent") &&
-            typeof value === "number"
-        ) {
+
+        if (value == null || value === "") {
+            return <MissingDataValue />;
+        }
+
+        if (PERCENT_KEYS.has(col.key) && typeof value === "number") {
             return `${value}%`;
         }
+
         return value;
     };
 
@@ -87,37 +95,50 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
                 </TableHead>
 
                 <TableBody>
-                    {items.map((spec, index) => (
-                        <TableRow key={spec.id} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"}>
-                            {columns.map((col) => (
-                                <TableCell
-                                    key={col.key}
-                                    className={
-                                        col.color
-                                            ? getPercentColor(
-                                                spec[col.key] as number,
-                                                col.color === "reverse" ? "reverse" : undefined
-                                            )
-                                            : undefined
-                                    }
-                                >
-                                    {col.link ? (
-                                        <Link
-                                            href={{
-                                                pathname: "/appointments",
-                                                query: { specialty: spec.name },
-                                            }}
-                                            className="text-blue-600 hover:underline"
-                                        >
-                                            {formatCellValue(col, spec)}
-                                        </Link>
-                                    ) : (
-                                        formatCellValue(col, spec)
-                                    )}
-                                </TableCell>
-                            ))}
+                    {items.length === 0 ? (
+                        <TableRow>
+                            <TableCell
+                                colSpan={columns.length}
+                                className="text-center text-gray-500 py-8"
+                            >
+                                Нет данных по выбранным фильтрам
+                            </TableCell>
                         </TableRow>
-                    ))}
+                    ) : (
+                        items.map((spec, index) => (
+                            <TableRow key={spec.id} className={index % 2 === 0 ? "bg-white" : "bg-gray-50"}>
+                                {columns.map((col) => {
+                                    const rawValue = spec[col.key];
+                                    const percentValue = typeof rawValue === "number" ? rawValue : null;
+                                    const colorClass =
+                                        col.color && percentValue != null
+                                            ? getPercentColor(
+                                                  percentValue,
+                                                  col.color === "reverse" ? "reverse" : undefined
+                                              )
+                                            : undefined;
+
+                                    return (
+                                        <TableCell key={col.key} className={colorClass}>
+                                            {col.link ? (
+                                                <Link
+                                                    href={{
+                                                        pathname: "/appointments",
+                                                        query: { specialty: spec.name },
+                                                    }}
+                                                    className="text-blue-600 hover:underline"
+                                                >
+                                                    {formatCellValue(col, spec)}
+                                                </Link>
+                                            ) : (
+                                                formatCellValue(col, spec)
+                                            )}
+                                        </TableCell>
+                                    );
+                                })}
+                            </TableRow>
+                        ))
+                    )}
                 </TableBody>
             </Table>
         </TableRoot>

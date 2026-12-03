@@ -13,7 +13,17 @@ type MetricCardProps = {
 };
 
 export function MetricCard({ cardData, isLoading }: MetricCardProps) {
-    const { title, metrics, total, filters, centralValueOnly, unit, description } = cardData;
+    const {
+        title,
+        metrics,
+        total,
+        filters,
+        centralValueOnly,
+        unit,
+        description,
+        factDisplay,
+        planDisplay,
+    } = cardData;
 
     const factMetric = metrics[0];
     const lflMetric = metrics[1];
@@ -24,7 +34,17 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
     const leftFilter = filters?.left;
     const rightFilter = filters?.right;
 
-    const shouldReserveSpaceBeforeFilters = centralValueOnly && total == null;
+    const shouldReserveSpaceBeforeFilters =
+        centralValueOnly && total == null && factDisplay == null && planDisplay == null;
+
+    const lflLabel =
+        lflMetric?.displayValue != null
+            ? `${lflMetric.label} ${lflMetric.displayValue}`
+            : lflMetric
+              ? `${lflMetric.label} ${
+                    lflMetric.value > 0 ? `+${lflMetric.value}` : `${lflMetric.value}`
+                }%`
+              : "";
 
     return (
         <Card className="w-full h-full p-[1.2rem] flex flex-col">
@@ -61,17 +81,45 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                         total={total}
                         centralValueOnly={centralValueOnly}
                         unit={unit}
+                        factDisplay={factDisplay}
+                        planDisplay={planDisplay}
                     />
                 )}
 
                 {/* LFL BAR */}
                 {lflMetric && (
-                    <ProgressBar
-                        mode="indicator"
-                        value={100}
-                        label={`${lflMetric.label} ${lflMetric.value > 0 ? "+" : ""}${lflMetric.value}%`}
-                        variant={lflMetric.variant} // используем variant из билдера
-                    />
+                    lflMetric.hint ? (
+                        <Tooltip
+                            content={
+                                <span className="block whitespace-pre-line text-left">
+                                    {lflMetric.hint}
+                                </span>
+                            }
+                            side="top"
+                            showArrow
+                            asChild
+                            className="max-w-xs"
+                        >
+                            <div
+                                className="w-full"
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <ProgressBar
+                                    mode="indicator"
+                                    value={100}
+                                    label={lflLabel}
+                                    variant={lflMetric.variant ?? "neutral"}
+                                />
+                            </div>
+                        </Tooltip>
+                    ) : (
+                        <ProgressBar
+                            mode="indicator"
+                            value={100}
+                            label={lflLabel}
+                            variant={lflMetric.variant ?? "neutral"}
+                        />
+                    )
                 )}
 
                 {shouldReserveSpaceBeforeFilters && (
@@ -91,9 +139,10 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                                 <MetricFilter
                                     title={leftFilter.label}
                                     percent={leftFilter.value}
-                                    count={leftFilter.count ?? 0} // дефолт 0
+                                    count={leftFilter.count ?? 0}
                                     variant={leftFilter.variant}
                                     countDisplay={leftFilter.countDisplay}
+                                    missing={leftFilter.missing}
                                     align="left"
                                 />
                             )}
@@ -102,9 +151,10 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                                 <MetricFilter
                                     title={rightFilter.label}
                                     percent={rightFilter.value}
-                                    count={rightFilter.count ?? 0} // дефолт 0
+                                    count={rightFilter.count ?? 0}
                                     variant={rightFilter.variant}
                                     countDisplay={rightFilter.countDisplay}
+                                    missing={rightFilter.missing}
                                     align="right"
                                 />
                             )}

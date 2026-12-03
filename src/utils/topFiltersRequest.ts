@@ -16,7 +16,13 @@ function normalizeArrayValue(value: RequestPrimitive[]) {
         .sort();
 }
 
-function normalizeFilterValue(value: FilterStateValue): string | string[] | null {
+function normalizeFilterValue(
+    value: FilterStateValue | null | undefined
+): string | string[] | null {
+    if (value == null) {
+        return null;
+    }
+
     if (Array.isArray(value)) {
         const normalized = normalizeArrayValue(value);
         return normalized.length > 0 ? normalized : null;
@@ -24,7 +30,7 @@ function normalizeFilterValue(value: FilterStateValue): string | string[] | null
 
     const normalized = String(value).trim();
 
-    if (!normalized || normalized === EMPTY_FILTER_VALUE) {
+    if (!normalized || normalized === EMPTY_FILTER_VALUE || normalized === "undefined") {
         return null;
     }
 
@@ -66,6 +72,9 @@ export function buildTopFiltersPayload(
     const extraParams = options?.extraParams ?? {};
 
     Object.entries(filters).forEach(([key, value]) => {
+        if (value === undefined) {
+            return;
+        }
         const normalized = normalizeFilterValue(value);
         if (normalized !== null) {
             payload[key] = normalized;

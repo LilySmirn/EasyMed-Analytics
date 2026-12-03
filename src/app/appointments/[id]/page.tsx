@@ -7,6 +7,8 @@ import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiExternalLinkLine } from "@remixicon/react";
 import { AppointmentSummary, dataGateway } from "@/lib/dataGateway";
+import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
+import { useFilters } from "@/context/FiltersContext";
 
 interface AppointmentDetailsPageProps {
     params: { id: string };
@@ -58,8 +60,10 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     const [doctorId, setDoctorId] = useState<string | null>(null);
     const [appointmentLabel, setAppointmentLabel] = useState<string | null>(null);
     const [guidelinesUrl, setGuidelinesUrl] = useState<string | null>(null);
+    const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
 
     const { setItems, setCurrentId } = useInlineDrawer();
+    const { filters, dateRange, filtersReady } = useFilters();
     const router = useRouter();
     const searchParams = useSearchParams();
     const queryDoctorId = searchParams.get("id");
@@ -69,10 +73,43 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     useEffect(() => {
         if (!params.id) return;
 
-        dataGateway.getAppointmentById(params.id)
-            .then((d) => setData(d))
-            .finally(() => setLoading(false));
-    }, [params.id]);
+        let cancelled = false;
+
+        async function loadDetails() {
+            setLoading(true);
+
+            try {
+                const result = await dataGateway.getAppointmentById(params.id);
+                if (cancelled) return;
+
+                setData(result.details);
+
+                if (!queryDoctorId && result.doctorId) {
+                    setDoctorId(result.doctorId);
+                }
+
+                if (result.mkbCode || result.visitDate) {
+                    const label =
+                        result.mkbCode ||
+                        (result.visitDate && result.visitNumber
+                            ? `${result.visitDate} / ${result.visitNumber}`
+                            : null);
+                    setAppointmentLabel(label);
+                    setGuidelinesUrl(buildGuidelinesUrl(result.mkbCode));
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadDetails();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [params.id, queryDoctorId]);
 
     useEffect(() => {
         setCurrentId(params.id);
@@ -84,42 +121,79 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
             return;
         }
 
+        if (dataSource === "excel") {
+            // doctorId is resolved from Excel visit headers in loadDetails
+            return;
+        }
+
         const resolveDoctorId = async () => {
             const doctors = await dataGateway.getDoctors();
 
             const appointmentsByDoctor = await Promise.all(
                 doctors.map(async (doctor) => {
-                    const appointments = await dataGateway.getAppointmentSummaries(`/api/appointments?doctorId=${doctor.id}`);
+                    const appointments = await dataGateway.getAppointmentSummaries(
+                        `/api/appointments?doctorId=${doctor.id}`
+                    );
                     return { doctorId: doctor.id, appointments };
-                }),
+                })
             );
 
             const matchedDoctor = appointmentsByDoctor.find(({ appointments }) =>
-                appointments.some((appointment) => appointment.id === params.id),
+                appointments.some((appointment) => appointment.id === params.id)
             );
 
             setDoctorId(matchedDoctor?.doctorId ?? null);
         };
 
-        resolveDoctorId();
-    }, [params.id, queryDoctorId]);
+        void resolveDoctorId();
+    }, [dataSource, params.id, queryDoctorId]);
 
     useEffect(() => {
-        if (!doctorId) return;
+        if (!doctorId || !filtersReady) return;
+
+        const activeDoctorId = doctorId;
 
         if (!queryDoctorId) {
-            const query = new URLSearchParams({ id: doctorId });
+            const query = new URLSearchParams({ id: activeDoctorId });
             if (nosologyId) query.set("nosology", nosologyId);
             if (specialty) query.set("specialty", specialty);
             router.replace(`/appointments/${params.id}?${query.toString()}`);
         }
 
-        dataGateway.getAppointmentSummaries(`/api/appointments?doctorId=${doctorId}`)
-            .then((appointments: AppointmentSummary[]) => {
+        let cancelled = false;
+
+        async function loadDrawerAppointments() {
+            const filtersWithoutDoctor = { ...filters, doctor: [] as string[] };
+            const summariesUrl = buildUrlWithTopFilters("/api/appointments", filtersWithoutDoctor, {
+                dateRange,
+                extraParams: {
+                    doctorId: activeDoctorId,
+                    page: 1,
+                    // Lightweight list for the whole filtered set (no per-visit details).
+                    pageSize: "all",
+                    sort: "date",
+                    order: "desc",
+                    ...(nosologyId ? { nosology: nosologyId } : {}),
+                    ...(specialty ? { specialty } : {}),
+                },
+            });
+
+            try {
+                const appointments = await dataGateway.getAppointmentSummaries(summariesUrl);
+                if (cancelled) return;
+
                 const currentAppointment = appointments.find((a) => a.id === params.id);
                 const currentAppointmentLabel = buildAppointmentLabel(currentAppointment);
-                setAppointmentLabel(currentAppointmentLabel);
-                setGuidelinesUrl(buildGuidelinesUrl(currentAppointmentLabel ?? currentAppointment?.diagnosisType?.[0]?.mkbCode ?? null));
+                if (currentAppointmentLabel) {
+                    setAppointmentLabel(currentAppointmentLabel);
+                    setGuidelinesUrl(
+                        buildGuidelinesUrl(
+                            currentAppointmentLabel ??
+                                currentAppointment?.diagnosisType?.[0]?.mkbCode ??
+                                null
+                        )
+                    );
+                }
 
                 const drawerItems: InlineDrawerItem[] = appointments.map((a) => ({
                     id: a.id,
@@ -127,7 +201,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                     url: {
                         pathname: `/appointments/${a.id}`,
                         query: {
-                            id: doctorId,
+                            id: activeDoctorId,
                             ...(nosologyId ? { nosology: nosologyId } : {}),
                             ...(specialty ? { specialty } : {}),
                         },
@@ -135,8 +209,31 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 }));
 
                 setItems(drawerItems);
-            });
-    }, [doctorId, nosologyId, params.id, queryDoctorId, router, setItems, specialty]);
+            } catch (error) {
+                console.error("[AppointmentDetailsPage] Failed to load drawer appointments", error);
+                if (!cancelled) {
+                    setItems([]);
+                }
+            }
+        }
+
+        void loadDrawerAppointments();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        dateRange,
+        doctorId,
+        filters,
+        filtersReady,
+        nosologyId,
+        params.id,
+        queryDoctorId,
+        router,
+        setItems,
+        specialty,
+    ]);
 
     if (!params.id) return <div className="px-4 py-6 sm:px-6 lg:px-4">Не указан ID приёма</div>;
     if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;

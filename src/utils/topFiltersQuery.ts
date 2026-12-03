@@ -49,12 +49,5 @@ export function buildUrlWithTopFilters(
 ): string {
     const params = buildTopFiltersSearchParams(filters, extraParams);
     const queryString = params.toString();
-    const url = queryString ? `${basePath}?${queryString}` : basePath;
-
-    if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
-        console.debug("[TopFilters] Serialized payload:", Object.fromEntries(params.entries()));
-        console.debug("[TopFilters] Request URL:", url);
-    }
-
-    return url;
+    return queryString ? `${basePath}?${queryString}` : basePath;
 }

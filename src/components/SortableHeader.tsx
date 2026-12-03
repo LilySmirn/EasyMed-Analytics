@@ -6,6 +6,7 @@ interface SortableHeaderProps {
     columnKey: string;
     sortConfig: { key: string; direction: "asc" | "desc" } | null;
     onSort: (key: string) => void;
+    title?: string;
 }
 
 export const SortableHeader: React.FC<SortableHeaderProps> = ({
@@ -13,12 +14,14 @@ export const SortableHeader: React.FC<SortableHeaderProps> = ({
                                                                   columnKey,
                                                                   sortConfig,
                                                                   onSort,
+                                                                  title,
                                                               }) => {
     const isActive = sortConfig?.key === columnKey;
 
     return (
         <div
             className="inline-flex max-w-full min-w-0 cursor-pointer select-none items-start gap-1"
+            title={title}
     onClick={() => onSort(columnKey)}
 >
             <span className="inline-block min-w-0 max-w-[calc(100%-18px)] [width:min-content] break-words">{label}</span>

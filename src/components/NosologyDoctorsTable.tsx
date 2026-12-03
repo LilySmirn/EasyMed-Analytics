@@ -10,6 +10,7 @@ import {
     TableRow,
     TableRoot,
 } from "@/components/Table";
+import { MissingDataValue } from "@/components/MissingDataValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
@@ -18,13 +19,13 @@ export interface NosologyDoctor {
     id: string;
     name: string;
     diagnosesCount: number;
-    requiredServices: number;
-    assignPercent: number;
-    completionPercent: number;
-    deviationPercent: number;
-    revenue: string;
-    lostRevenue: string;
-    avgAssign: number;
+    requiredServices: number | null;
+    assignPercent: number | null;
+    completionPercent: number | null;
+    deviationPercent: number | null;
+    revenue: string | null;
+    lostRevenue: string | null;
+    avgAssign: number | null;
 }
 
 interface NosologyDoctorsTableProps {
@@ -57,6 +58,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 columnKey="diagnosesCount"
                                 sortConfig={sortConfig}
                                 onSort={requestSort}
+                                title="Количество уникальных посещений с выбранным диагнозом"
                             />
                         </TableCell>
                         <TableCell>
@@ -102,38 +104,67 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {items.map((doctor) => (
-                        <TableRow key={doctor.id}>
-                            <TableCell>
-                                <Link
-                                    href={{
-                                        pathname: "/appointments",
-                                        query: {
-                                            id: doctor.id,
-                                            nosology: nosologyId,
-                                        },
-                                    }}
-                                    className="text-blue-600 hover:underline"
-                                >
-                                    {doctor.name}
-                                </Link>
+                    {items.length === 0 ? (
+                        <TableRow>
+                            <TableCell colSpan={7} className="text-center text-gray-500 py-8">
+                                Нет данных по выбранным фильтрам
                             </TableCell>
-                            <TableCell>{doctor.diagnosesCount}</TableCell>
-                            <TableCell
-                                className={getPercentColor(doctor.assignPercent)}
-                            >
-                                {doctor.assignPercent}%
-                            </TableCell>
-                            <TableCell
-                                className={getPercentColor(doctor.completionPercent)}
-                            >
-                                {doctor.completionPercent}%
-                            </TableCell>
-                            <TableCell>{doctor.revenue}</TableCell>
-                            <TableCell>{doctor.lostRevenue}</TableCell>
-                            <TableCell>{doctor.avgAssign}</TableCell>
                         </TableRow>
-                    ))}
+                    ) : (
+                        items.map((doctor) => (
+                            <TableRow key={doctor.id}>
+                                <TableCell>
+                                    <Link
+                                        href={{
+                                            pathname: "/appointments",
+                                            query: {
+                                                id: doctor.id,
+                                                nosology: nosologyId,
+                                            },
+                                        }}
+                                        className="text-blue-600 hover:underline"
+                                    >
+                                        {doctor.name}
+                                    </Link>
+                                </TableCell>
+                                <TableCell
+                                    title="Количество уникальных посещений с выбранным диагнозом"
+                                >
+                                    {doctor.diagnosesCount}
+                                </TableCell>
+                                <TableCell
+                                    className={
+                                        doctor.assignPercent != null
+                                            ? getPercentColor(doctor.assignPercent)
+                                            : undefined
+                                    }
+                                >
+                                    <MissingDataValue value={doctor.assignPercent} suffix="%" />
+                                </TableCell>
+                                <TableCell
+                                    className={
+                                        doctor.completionPercent != null
+                                            ? getPercentColor(doctor.completionPercent)
+                                            : undefined
+                                    }
+                                >
+                                    <MissingDataValue
+                                        value={doctor.completionPercent}
+                                        suffix="%"
+                                    />
+                                </TableCell>
+                                <TableCell>
+                                    <MissingDataValue value={doctor.revenue} />
+                                </TableCell>
+                                <TableCell>
+                                    <MissingDataValue value={doctor.lostRevenue} />
+                                </TableCell>
+                                <TableCell>
+                                    <MissingDataValue value={doctor.avgAssign} />
+                                </TableCell>
+                            </TableRow>
+                        ))
+                    )}
                 </TableBody>
             </Table>
         </TableRoot>

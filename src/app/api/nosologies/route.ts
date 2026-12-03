@@ -1,6 +1,35 @@
 import { NextResponse } from "next/server";
+import type { Nosology } from "@/components/NosologiesTable/NosologiesTable";
+import { isExcelDataSource } from "@/lib/dataSource";
+import {
+    queryExcelNosologies,
+    type ExcelNosologyListItem,
+} from "@/lib/excelDataset/nosologies";
 
-export async function GET() {
+function mapExcelNosology(item: ExcelNosologyListItem): Nosology {
+    return {
+        id: item.id,
+        name: item.name,
+        appointments: item.appointments,
+        primaryAppointments: item.primaryAppointments,
+        repeatAppointments: item.repeatAppointments,
+        appointmentsWithoutServices: null,
+        oukr: null,
+        assignedOUKRAvg: null,
+        servicesCompletedPercent: null,
+        overKR: null,
+        totalServicesAssigned: null,
+        avgServicesPerVisit: null,
+        revenue: null,
+        avgCheck: null,
+        potentialRevenue: null,
+        lostOUKRRevenue: null,
+        lostOUKRPercent: null,
+        patientRevenueLoss: null,
+    };
+}
+
+export async function GET(request: Request) {
     const toPercentOfOUKR = (assignedOUKRAvg: number, oukr: number) => {
         if (!oukr) {
             return 0;
@@ -8,6 +37,25 @@ export async function GET() {
 
         return Number(((assignedOUKRAvg / oukr) * 100).toFixed(1));
     };
+
+    if (isExcelDataSource()) {
+        const { searchParams } = new URL(request.url);
+        const items = await queryExcelNosologies({
+            branch: searchParams.get("branch"),
+            specialty: searchParams.get("specialty"),
+            type: searchParams.get("type"),
+            doctor: searchParams.get("doctor"),
+            dateFrom: searchParams.get("dateFrom") ?? searchParams.get("from"),
+            dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
+        });
+
+        return NextResponse.json(items.map(mapExcelNosology), {
+            headers: {
+                "X-Data-Source": "excel",
+                "X-Total-Count": String(items.length),
+            },
+        });
+    }
 
     const nosologies = [
         {

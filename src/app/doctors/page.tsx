@@ -7,33 +7,25 @@ import { applyFilters, FilterValue } from "@/utils/applyFilters";
 import { BackButton } from "@/components/BackButton";
 import { dataGateway } from "@/lib/dataGateway";
 import { useInlineDrawer } from "@/context/InlineDrawerContext";
-import {
-    buildTopFiltersPayload,
-    buildUrlWithTopFilters,
-} from "@/utils/topFiltersRequest";
+import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 
 export default function DoctorsPage() {
     const [doctors, setDoctors] = useState<Doctor[]>([]);
     const [loading, setLoading] = useState(true);
+    const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
 
-    const { filters, dateRange } = useFilters();
+    const { filters, dateRange, filtersReady } = useFilters();
     const { setItems, setCurrentId } = useInlineDrawer();
 
     useEffect(() => {
+        if (!filtersReady) return;
+
         let cancelled = false;
 
         async function loadDoctors() {
             setLoading(true);
 
-            const payload = buildTopFiltersPayload(filters, { dateRange });
             const url = buildUrlWithTopFilters("/api/doctors", filters, { dateRange });
-
-            console.group("[DoctorsPage] request");
-            console.log("filters:", filters);
-            console.log("dateRange:", dateRange);
-            console.log("payload:", payload);
-            console.log("url:", url);
-            console.groupEnd();
 
             try {
                 const data = await dataGateway.getDoctors(url);
@@ -58,28 +50,31 @@ export default function DoctorsPage() {
         return () => {
             cancelled = true;
         };
-    }, [filters, dateRange]);
+    }, [filters, dateRange, filtersReady]);
 
     useEffect(() => {
         setItems([]);
         setCurrentId(null);
     }, [setCurrentId, setItems]);
 
-    const filteredDoctors = useMemo(
-        () =>
-            applyFilters<Doctor>(doctors, filters, {
-                specialty: { field: "profession" },
-                doctor: { field: "id" },
-                type: {
-                    custom: (item: Doctor, value: FilterValue) => {
-                        if (value === "first") return item.primary > 0;
-                        if (value === "second") return item.appointments - item.primary > 0;
-                        return true;
-                    },
+    // Excel API already applies top filters; keep client-side filtering for mock mode only.
+    const filteredDoctors = useMemo(() => {
+        if (dataSource === "excel") {
+            return doctors;
+        }
+
+        return applyFilters<Doctor>(doctors, filters, {
+            specialty: { field: "profession" },
+            doctor: { field: "id" },
+            type: {
+                custom: (item: Doctor, value: FilterValue) => {
+                    if (value === "first") return item.primary > 0;
+                    if (value === "second") return item.appointments - item.primary > 0;
+                    return true;
                 },
-            }),
-        [doctors, filters]
-    );
+            },
+        });
+    }, [dataSource, doctors, filters]);
 
     if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
 
