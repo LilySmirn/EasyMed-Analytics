@@ -29,9 +29,14 @@ yarn-error.log*
 .env
 .env*.local
 
-# clinic demo Excel dumps (must not be published or bundled)
-/data/clinic-import/*.xlsx
-/data/clinic-import/*.xls
+# Local unmodified clinic dumps (may contain patient identifiers) — never commit.
+/data/clinic-import-source/
+
+# Clinic Excel under clinic-import: ignore extras; track only anonymized demo
+# workbooks shipped with the app for Vercel (server-side load, not public/).
+/data/clinic-import/*
+!/data/clinic-import/organization1.xlsx
+!/data/clinic-import/organization2.xlsx
 
 # vercel
 .vercel
