@@ -69,6 +69,8 @@ test("selects candidate with max unique matches", () => {
     assert.equal(result.status, "selected");
     assert.equal(result.selected.candidate.id, "high");
     assert.equal(result.selected.matchCount, 2);
+    assert.equal(result.selectedViaFallback, false);
+    assert.equal(result.fallbackReason, null);
 });
 
 test("maps repeated visit type to repeat candidates", () => {
@@ -113,7 +115,7 @@ test("excludes inpatient candidates for ambulatory visits", () => {
     assert.equal(result.status, "empty");
 });
 
-test("returns ambiguous on tie", () => {
+test("breaks match ties by preferring adult KR via fallback", () => {
     const result = selectBestRecommendation({
         visitType: "primary",
         visitServices: [
@@ -134,11 +136,14 @@ test("returns ambiguous on tie", () => {
         ],
     });
 
-    assert.equal(result.status, "ambiguous");
-    assert.equal(result.reason, "tie");
+    assert.equal(result.status, "selected");
+    assert.equal(result.selected.candidate.id, "a");
+    assert.equal(result.selected.candidate.ageCategory, "adult");
+    assert.equal(result.selectedViaFallback, true);
+    assert.equal(result.fallbackReason, "tie-broken");
 });
 
-test("returns ambiguous when there are no matches", () => {
+test("selects single candidate via fallback when there are no matches", () => {
     const result = selectBestRecommendation({
         visitType: "primary",
         visitServices: [
@@ -152,8 +157,96 @@ test("returns ambiguous when there are no matches", () => {
         ],
     });
 
-    assert.equal(result.status, "ambiguous");
-    assert.equal(result.reason, "no-matches");
+    assert.equal(result.status, "selected");
+    assert.equal(result.selected.candidate.id, "a");
+    assert.equal(result.selected.matchCount, 0);
+    assert.equal(result.selectedViaFallback, true);
+    assert.equal(result.fallbackReason, "no-matches");
+});
+
+test("prefers adult KR when multiple candidates have zero matches", () => {
+    const result = selectBestRecommendation({
+        visitType: "primary",
+        visitServices: [
+            { id: "s1", serviceId: "svc1", code: "Z99", name: "Z", originalName: "Z", normalizedName: "", newName: "", price: null },
+        ],
+        candidates: [
+            candidate({
+                id: "868_1",
+                title: "Гонартроз",
+                ageCategory: "child",
+                measures: [measure("m1", "A", "A01")],
+            }),
+            candidate({
+                id: "868_1",
+                title: "Гонартроз",
+                ageCategory: "adult",
+                measures: [measure("m2", "B", "B01"), measure("m3", "C", "C01")],
+            }),
+        ],
+    });
+
+    assert.equal(result.status, "selected");
+    assert.equal(result.selected.candidate.ageCategory, "adult");
+    assert.equal(result.selected.matchCount, 0);
+    assert.equal(result.selectedViaFallback, true);
+    assert.equal(result.fallbackReason, "no-matches");
+});
+
+test("uses child KR when only child candidates are available", () => {
+    const result = selectBestRecommendation({
+        visitType: "primary",
+        visitServices: [
+            { id: "s1", serviceId: "svc1", code: "Z99", name: "Z", originalName: "Z", normalizedName: "", newName: "", price: null },
+        ],
+        candidates: [
+            candidate({
+                id: "child-a",
+                title: "Child A",
+                ageCategory: "child",
+                measures: [measure("m1", "A", "A01")],
+            }),
+            candidate({
+                id: "child-b",
+                title: "Child B",
+                ageCategory: "child",
+                measures: [measure("m2", "B", "B01")],
+            }),
+        ],
+    });
+
+    assert.equal(result.status, "selected");
+    assert.equal(result.selected.candidate.ageCategory, "child");
+    assert.equal(result.selected.candidate.id, "child-a");
+    assert.equal(result.selectedViaFallback, true);
+    assert.equal(result.fallbackReason, "no-matches");
+});
+
+test("breaks same-age zero-match ties with deterministic id order", () => {
+    const result = selectBestRecommendation({
+        visitType: "primary",
+        visitServices: [
+            { id: "s1", serviceId: "svc1", code: "Z99", name: "Z", originalName: "Z", normalizedName: "", newName: "", price: null },
+        ],
+        candidates: [
+            candidate({
+                id: "cr-b",
+                title: "Same",
+                ageCategory: "adult",
+                measures: [measure("m1", "A", "A01")],
+            }),
+            candidate({
+                id: "cr-a",
+                title: "Same",
+                ageCategory: "adult",
+                measures: [measure("m2", "B", "B01")],
+            }),
+        ],
+    });
+
+    assert.equal(result.status, "selected");
+    assert.equal(result.selected.candidate.id, "cr-a");
+    assert.equal(result.selectedViaFallback, true);
 });
 
 test("does not inflate matchCount from repeated variants of one measure", () => {
@@ -187,6 +280,7 @@ test("does not inflate matchCount from repeated variants of one measure", () => 
     assert.equal(result.selected.matchCount, 1);
     assert.equal(result.selected.measureCount, 1);
     assert.equal(result.selected.matchRatio, 1);
+    assert.equal(result.selectedViaFallback, false);
 });
 
 test("filters by allowedRecommendationIds when provided", () => {

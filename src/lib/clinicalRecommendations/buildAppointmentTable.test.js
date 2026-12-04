@@ -28,7 +28,7 @@ function measure(overrides) {
     };
 }
 
-function selected(candidate) {
+function selected(candidate, overrides = {}) {
     return {
         status: "selected",
         selected: {
@@ -38,8 +38,11 @@ function selected(candidate) {
             matchRatio: 1 / Math.max(candidate.measures.length, 1),
             matchedMeasureIds: [],
             matchedVisitServiceIds: [],
+            ...overrides.selected,
         },
         scored: [],
+        selectedViaFallback: overrides.selectedViaFallback ?? false,
+        fallbackReason: overrides.fallbackReason ?? null,
     };
 }
 
@@ -374,6 +377,94 @@ test("keeps unresolved MKB metadata without inventing a selection", () => {
     assert.equal(result.unresolvedMkb.length, 1);
     assert.equal(result.rows.length, 1);
     assert.equal(result.rows[0].isClinicalRecommendation, false);
+});
+
+test("renders full KR measure list when selected via fallback with zero matches", () => {
+    const result = buildAppointmentTable({
+        visitServices: [
+            {
+                id: "s1",
+                serviceId: "svc1",
+                code: "Z99",
+                name: "Фактическая услуга",
+                originalName: "Фактическая услуга",
+                normalizedName: "Фактическая услуга",
+                newName: "Фактическая услуга",
+                price: "100",
+            },
+        ],
+        selectedByMkb: [
+            {
+                mkbCode: "M17.1",
+                selection: selected(
+                    {
+                        id: "868_1",
+                        title: "Гонартроз",
+                        mkbCode: "M17.1",
+                        ageCategory: "adult",
+                        visitType: "primary",
+                        status: "ok",
+                        source: "minzdrav",
+                        mkbCodes: ["M17.1"],
+                        dateApprovement: "—",
+                        dateReview: "—",
+                        measures: [
+                            measure({
+                                id: "m1",
+                                title: "Рентгенография коленного сустава",
+                                sCode: "A06",
+                                categoryId: "required-diagnostics",
+                                isRequired: true,
+                            }),
+                            measure({
+                                id: "m2",
+                                title: "МРТ коленного сустава",
+                                sCode: "A05",
+                                categoryId: "indicated-diagnostics",
+                                isRequired: false,
+                            }),
+                            measure({
+                                id: "m3",
+                                title: "НПВП",
+                                sCode: null,
+                                categoryId: "medications",
+                                isRequired: false,
+                                source: "treatment",
+                            }),
+                        ],
+                    },
+                    {
+                        selected: {
+                            matchCount: 0,
+                            measureCount: 3,
+                            matchRatio: 0,
+                        },
+                        selectedViaFallback: true,
+                        fallbackReason: "no-matches",
+                    }
+                ),
+            },
+        ],
+    });
+
+    const krRows = result.rows.filter((row) => row.isClinicalRecommendation);
+    const otherRows = result.rows.filter((row) => !row.isClinicalRecommendation);
+
+    assert.equal(result.unresolvedMkb.length, 0);
+    assert.equal(krRows.length, 3);
+    assert.ok(krRows.every((row) => row.assigned === null));
+    assert.equal(
+        krRows.filter((row) => row.section === "required-diagnostics").length,
+        1
+    );
+    assert.equal(
+        krRows.filter((row) => row.section === "indicated-diagnostics").length,
+        1
+    );
+    assert.equal(krRows.filter((row) => row.section === "other").length, 1);
+    assert.equal(otherRows.length, 1);
+    assert.equal(otherRows[0].assigned, true);
+    assert.equal(otherRows[0].name, "Фактическая услуга");
 });
 
 test("does not duplicate visit service price across aggregated rows", () => {

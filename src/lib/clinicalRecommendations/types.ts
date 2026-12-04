@@ -146,13 +146,22 @@ export type CandidateMatchScore = {
     matchedVisitServiceIds: string[];
 };
 
+export type RecommendationFallbackReason = "no-matches" | "tie-broken";
+
 export type RecommendationSelectionResult =
     | {
           status: "selected";
           selected: CandidateMatchScore;
           scored: CandidateMatchScore[];
+          /**
+           * True when the winner was not uniquely determined by factual service matches
+           * (zero matches, or a matchCount/matchRatio tie resolved by age / deterministic order).
+           */
+          selectedViaFallback: boolean;
+          fallbackReason: RecommendationFallbackReason | null;
       }
     | {
+          /** Kept for callers that still pass unresolved selections into the table builder. */
           status: "ambiguous";
           reason: "tie" | "no-matches";
           scored: CandidateMatchScore[];

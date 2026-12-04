@@ -22,7 +22,9 @@ import { selectBestRecommendation } from "./selectRecommendation.js";
  *     title: string,
  *     ageCategory: string,
  *     matchCount: number,
- *     matchRatio: number
+ *     matchRatio: number,
+ *     selectedViaFallback: boolean,
+ *     fallbackReason: import("./types.ts").RecommendationFallbackReason | null
  *   }>,
  * }>}
  */
@@ -46,7 +48,7 @@ export async function enrichAppointmentDetailsWithClinicalRecommendations(payloa
     const failedMkb = [];
     /** @type {Array<{ mkbCode: string, selection: any }>} */
     const selectedByMkb = [];
-    /** @type {Array<{ mkbCode: string, recommendationId: string, title: string, ageCategory: string, matchCount: number, matchRatio: number }>} */
+    /** @type {Array<{ mkbCode: string, recommendationId: string, title: string, ageCategory: string, matchCount: number, matchRatio: number, selectedViaFallback: boolean, fallbackReason: import("./types.ts").RecommendationFallbackReason | null }>} */
     const selectedRecommendations = [];
 
     for (const result of fetchResults) {
@@ -75,6 +77,8 @@ export async function enrichAppointmentDetailsWithClinicalRecommendations(payloa
                 ageCategory: selection.selected.candidate.ageCategory,
                 matchCount: selection.selected.matchCount,
                 matchRatio: selection.selected.matchRatio,
+                selectedViaFallback: selection.selectedViaFallback,
+                fallbackReason: selection.fallbackReason,
             });
         }
     }

@@ -155,7 +155,12 @@ function buildStatusMessage(input: {
         reason: string;
         candidates: Array<{ id: string; title: string; ageCategory: string; matchCount: number }>;
     }>;
-    selectedRecommendations: Array<{ mkbCode: string; title: string; ageCategory: string }>;
+    selectedRecommendations: Array<{
+        mkbCode: string;
+        title: string;
+        ageCategory: string;
+        selectedViaFallback?: boolean;
+    }>;
 }): string | null {
     const parts: string[] = [];
 
