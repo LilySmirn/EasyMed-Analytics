@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppointmentDetailsTable, AppointmentDetail } from "@/components/AppointmentDetailsTable";
 import { BackButton } from "@/components/BackButton";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
@@ -9,6 +9,12 @@ import { RiExternalLinkLine } from "@remixicon/react";
 import { AppointmentSummary, dataGateway } from "@/lib/dataGateway";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { useFilters } from "@/context/FiltersContext";
+import { enrichAppointmentDetailsWithClinicalRecommendations } from "@/lib/clinicalRecommendations/enrichAppointmentDetails";
+import type {
+    AppointmentDetailService,
+    AppointmentDetailsPayload,
+} from "@/lib/clinicalRecommendations/types";
+import { MISSING_DATA_HINT, MISSING_DATA_LABEL } from "@/lib/excelDataset/types";
 
 interface AppointmentDetailsPageProps {
     params: { id: string };
@@ -17,6 +23,23 @@ interface AppointmentDetailsPageProps {
 const MINZDRAV_RUBRICATOR_URL = "https://cr.minzdrav.gov.ru/#!/search?text=";
 const NOSOLOGY_CODE_REGEX = /[A-Z]\d{2}(?:\.\d+)?/i;
 
+/** Collapse concurrent detail fetches for the same appointment (e.g. React Strict Mode). */
+const appointmentDetailsInflight = new Map<
+    string,
+    ReturnType<typeof dataGateway.getAppointmentById>
+>();
+
+function getAppointmentDetailsOnce(appointmentId: string) {
+    const existing = appointmentDetailsInflight.get(appointmentId);
+    if (existing) return existing;
+
+    const request = dataGateway.getAppointmentById(appointmentId).finally(() => {
+        appointmentDetailsInflight.delete(appointmentId);
+    });
+    appointmentDetailsInflight.set(appointmentId, request);
+    return request;
+}
+
 const extractNosologyCode = (value: string | null | undefined) => {
     if (!value) return null;
 
@@ -24,27 +47,29 @@ const extractNosologyCode = (value: string | null | undefined) => {
     return matchedCode ? matchedCode.toUpperCase() : null;
 };
 
-const buildGuidelinesUrl = (value: string | null | undefined) => {
-    const nosologyCode = extractNosologyCode(value);
+const buildGuidelinesUrl = (mkbCodes: string[]) => {
+    const nosologyCode = extractNosologyCode(mkbCodes[0]);
     if (!nosologyCode) return null;
 
     return `${MINZDRAV_RUBRICATOR_URL}${encodeURIComponent(nosologyCode)}`;
 };
 
-const getDiagnosisByMkb = (mkbCode: string) => {
-    if (mkbCode.startsWith("I21") || mkbCode.startsWith("I22") || mkbCode.startsWith("I24")) {
-        return "Ишемическая болезнь сердца";
-    }
-
-    return null;
+const buildAppointmentLabelFromCodes = (mkbCodes: string[]) => {
+    if (mkbCodes.length === 0) return null;
+    return mkbCodes.join(", ");
 };
 
 const buildAppointmentLabel = (appointment: AppointmentSummary | undefined) => {
-    const mkbCode = appointment?.diagnosisType?.[0]?.mkbCode;
+    const mkbCodes = Array.from(
+        new Set(
+            (appointment?.diagnosisType ?? [])
+                .map((item) => item.mkbCode?.trim().toUpperCase())
+                .filter((code): code is string => Boolean(code))
+        )
+    );
 
-    if (mkbCode) {
-        const diagnosis = getDiagnosisByMkb(mkbCode);
-        return `${mkbCode}${diagnosis ? ` ${diagnosis}` : ""}`;
+    if (mkbCodes.length > 0) {
+        return buildAppointmentLabelFromCodes(mkbCodes);
     }
 
     if (appointment?.date && appointment?.number) {
@@ -54,13 +79,143 @@ const buildAppointmentLabel = (appointment: AppointmentSummary | undefined) => {
     return null;
 };
 
+function mapRowsToAppointmentDetails(
+    rows: Array<{
+        id: string;
+        serviceId: string;
+        code: string;
+        name: string;
+        assigned: boolean | null;
+        reasonNotAssigned: string;
+        price: string | null;
+        completed: boolean | null;
+        isClinicalRecommendation: boolean | null;
+        isRequiredByClinicalRecommendation: boolean | null;
+        missingMetricsHint?: string;
+        section?: AppointmentDetail["section"];
+    }>
+): AppointmentDetail[] {
+    return rows.map((row) => ({
+        id: row.id,
+        serviceId: row.serviceId,
+        code: row.code,
+        name: row.name,
+        assigned: row.assigned,
+        reasonNotAssigned: row.reasonNotAssigned,
+        price: row.price,
+        completed: row.completed,
+        isClinicalRecommendation: row.isClinicalRecommendation,
+        isRequiredByClinicalRecommendation: row.isRequiredByClinicalRecommendation,
+        missingMetricsHint: row.missingMetricsHint,
+        section: row.section,
+    }));
+}
+
+/** Excel factual services while KR are loading or when KR enrichment is unavailable. */
+function mapExcelServicesAsOther(services: AppointmentDetailService[]): AppointmentDetail[] {
+    return mapRowsToAppointmentDetails(
+        services.map((service) => ({
+            id: service.id,
+            serviceId: service.serviceId,
+            code: service.code,
+            name: service.newName || service.normalizedName || service.name || service.originalName,
+            assigned: true,
+            reasonNotAssigned: MISSING_DATA_LABEL,
+            price: service.price,
+            completed: null,
+            isClinicalRecommendation: false,
+            isRequiredByClinicalRecommendation: false,
+            missingMetricsHint: service.missingMetricsHint ?? MISSING_DATA_HINT,
+            section: "other",
+        }))
+    );
+}
+
+function mapMockServices(services: AppointmentDetailService[]): AppointmentDetail[] {
+    return mapRowsToAppointmentDetails(
+        services.map((service) => ({
+            ...service,
+            section:
+                service.isClinicalRecommendation === true &&
+                service.isRequiredByClinicalRecommendation === true
+                    ? "required-diagnostics"
+                    : service.isClinicalRecommendation === true
+                      ? "indicated-diagnostics"
+                      : service.isClinicalRecommendation === false
+                        ? "other"
+                        : undefined,
+        }))
+    );
+}
+
+function buildStatusMessage(input: {
+    failedMkb: string[];
+    unresolvedMkb: Array<{
+        mkbCode: string;
+        reason: string;
+        candidates: Array<{ id: string; title: string; ageCategory: string; matchCount: number }>;
+    }>;
+    selectedRecommendations: Array<{ mkbCode: string; title: string; ageCategory: string }>;
+}): string | null {
+    const parts: string[] = [];
+
+    if (input.failedMkb.length > 0) {
+        parts.push(
+            `Не удалось загрузить клинические рекомендации для МКБ: ${input.failedMkb.join(", ")}.`
+        );
+    }
+
+    for (const item of input.unresolvedMkb) {
+        if (item.reason === "no-candidates") {
+            parts.push(`Для МКБ ${item.mkbCode} клинические рекомендации не найдены.`);
+            continue;
+        }
+
+        if (item.reason === "no-matches") {
+            const options = item.candidates
+                .slice(0, 3)
+                .map((candidate) => `${candidate.title} (${candidate.ageCategory})`)
+                .join("; ");
+            parts.push(
+                `Для МКБ ${item.mkbCode} соответствие КР не определено` +
+                    (options ? `: ${options}` : ".") +
+                    (options ? "." : "")
+            );
+            continue;
+        }
+
+        if (item.reason === "tie") {
+            const options = item.candidates
+                .filter((candidate) => candidate.matchCount > 0)
+                .slice(0, 3)
+                .map((candidate) => `${candidate.title} (${candidate.ageCategory})`)
+                .join("; ");
+            parts.push(
+                `Для МКБ ${item.mkbCode} найдено несколько равно подходящих КР` +
+                    (options ? `: ${options}.` : ".")
+            );
+        }
+    }
+
+    if (input.selectedRecommendations.length > 0 && parts.length === 0) {
+        return null;
+    }
+
+    return parts.length > 0 ? parts.join(" ") : null;
+}
+
 export default function AppointmentDetailsPage({ params }: AppointmentDetailsPageProps) {
     const [data, setData] = useState<AppointmentDetail[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadingRecommendations, setLoadingRecommendations] = useState(false);
+    const [statusMessage, setStatusMessage] = useState<string | null>(null);
     const [doctorId, setDoctorId] = useState<string | null>(null);
     const [appointmentLabel, setAppointmentLabel] = useState<string | null>(null);
     const [guidelinesUrl, setGuidelinesUrl] = useState<string | null>(null);
     const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
+
+    const detailsRequestIdRef = useRef(0);
+    const loadedAppointmentIdRef = useRef<string | null>(null);
 
     const { setItems, setCurrentId } = useInlineDrawer();
     const { filters, dateRange, filtersReady } = useFilters();
@@ -70,46 +225,109 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     const nosologyId = searchParams.get("nosology");
     const specialty = searchParams.get("specialty");
 
+    // Load appointment details only when the appointment id changes.
+    // Navigation query updates (doctor id via router.replace) must not refetch.
     useEffect(() => {
         if (!params.id) return;
 
-        let cancelled = false;
+        const appointmentId = params.id;
+        const requestId = ++detailsRequestIdRef.current;
+        loadedAppointmentIdRef.current = appointmentId;
+
+        const isCurrent = () =>
+            detailsRequestIdRef.current === requestId &&
+            loadedAppointmentIdRef.current === appointmentId;
 
         async function loadDetails() {
             setLoading(true);
+            setLoadingRecommendations(false);
+            setStatusMessage(null);
+            setData([]);
 
             try {
-                const result = await dataGateway.getAppointmentById(params.id);
-                if (cancelled) return;
+                const result = await getAppointmentDetailsOnce(appointmentId);
+                if (!isCurrent()) return;
 
-                setData(result.details);
+                const payload: AppointmentDetailsPayload = result.payload;
+                const labelFromCodes = buildAppointmentLabelFromCodes(result.mkbCodes);
+                const fallbackLabel =
+                    result.visitDate && result.visitNumber
+                        ? `${result.visitDate} / ${result.visitNumber}`
+                        : null;
 
-                if (!queryDoctorId && result.doctorId) {
+                setAppointmentLabel(labelFromCodes ?? fallbackLabel);
+                setGuidelinesUrl(buildGuidelinesUrl(result.mkbCodes));
+
+                // Prefer visit doctor from payload; queryDoctorId effect overrides when present.
+                if (result.doctorId) {
                     setDoctorId(result.doctorId);
                 }
 
-                if (result.mkbCode || result.visitDate) {
-                    const label =
-                        result.mkbCode ||
-                        (result.visitDate && result.visitNumber
-                            ? `${result.visitDate} / ${result.visitNumber}`
-                            : null);
-                    setAppointmentLabel(label);
-                    setGuidelinesUrl(buildGuidelinesUrl(result.mkbCode));
-                }
-            } finally {
-                if (!cancelled) {
+                if (payload.source === "mock") {
+                    setData(mapMockServices(payload.services));
                     setLoading(false);
+                    return;
                 }
+
+                // Excel: never show unclassified "Услуги из выгрузки" with dashes.
+                const factualRows = mapExcelServicesAsOther(payload.services);
+                setData(factualRows);
+                setLoading(false);
+
+                const shouldLoadKr = result.mkbCodes.length > 0;
+                if (!shouldLoadKr) {
+                    return;
+                }
+
+                setLoadingRecommendations(true);
+
+                try {
+                    const enrichment = await enrichAppointmentDetailsWithClinicalRecommendations(
+                        payload
+                    );
+                    if (!isCurrent()) return;
+
+                    setData(mapRowsToAppointmentDetails(enrichment.rows));
+                    setStatusMessage(
+                        buildStatusMessage({
+                            failedMkb: enrichment.failedMkb,
+                            unresolvedMkb: enrichment.unresolvedMkb,
+                            selectedRecommendations: enrichment.selectedRecommendations,
+                        })
+                    );
+                } catch (error) {
+                    console.error(
+                        "[AppointmentDetailsPage] Failed to enrich with clinical recommendations",
+                        error
+                    );
+                    if (!isCurrent()) return;
+                    // Keep factual Excel services already on screen.
+                    setData(factualRows);
+                    setStatusMessage("Не удалось загрузить клинические рекомендации.");
+                } finally {
+                    if (isCurrent()) {
+                        setLoadingRecommendations(false);
+                    }
+                }
+            } catch (error) {
+                console.error("[AppointmentDetailsPage] Failed to load appointment details", error);
+                if (!isCurrent()) return;
+                setData([]);
+                setStatusMessage("Не удалось загрузить детали приёма.");
+                setLoading(false);
+                setLoadingRecommendations(false);
             }
         }
 
         void loadDetails();
 
         return () => {
-            cancelled = true;
+            // Invalidate in-flight work for this appointment when id changes or effect re-runs.
+            if (detailsRequestIdRef.current === requestId) {
+                detailsRequestIdRef.current += 1;
+            }
         };
-    }, [params.id, queryDoctorId]);
+    }, [params.id]);
 
     useEffect(() => {
         setCurrentId(params.id);
@@ -122,9 +340,12 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
         }
 
         if (dataSource === "excel") {
-            // doctorId is resolved from Excel visit headers in loadDetails
+            // doctorId is resolved from Excel visit payload in loadDetails
             return;
         }
+
+        const appointmentId = params.id;
+        let cancelled = false;
 
         const resolveDoctorId = async () => {
             const doctors = await dataGateway.getDoctors();
@@ -138,26 +359,33 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 })
             );
 
+            if (cancelled) return;
+
             const matchedDoctor = appointmentsByDoctor.find(({ appointments }) =>
-                appointments.some((appointment) => appointment.id === params.id)
+                appointments.some((appointment) => appointment.id === appointmentId)
             );
 
             setDoctorId(matchedDoctor?.doctorId ?? null);
         };
 
         void resolveDoctorId();
+
+        return () => {
+            cancelled = true;
+        };
     }, [dataSource, params.id, queryDoctorId]);
 
     useEffect(() => {
         if (!doctorId || !filtersReady) return;
 
         const activeDoctorId = doctorId;
+        const appointmentId = params.id;
 
         if (!queryDoctorId) {
             const query = new URLSearchParams({ id: activeDoctorId });
             if (nosologyId) query.set("nosology", nosologyId);
             if (specialty) query.set("specialty", specialty);
-            router.replace(`/appointments/${params.id}?${query.toString()}`);
+            router.replace(`/appointments/${appointmentId}?${query.toString()}`);
         }
 
         let cancelled = false;
@@ -182,17 +410,18 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 const appointments = await dataGateway.getAppointmentSummaries(summariesUrl);
                 if (cancelled) return;
 
-                const currentAppointment = appointments.find((a) => a.id === params.id);
+                const currentAppointment = appointments.find((a) => a.id === appointmentId);
                 const currentAppointmentLabel = buildAppointmentLabel(currentAppointment);
                 if (currentAppointmentLabel) {
                     setAppointmentLabel(currentAppointmentLabel);
-                    setGuidelinesUrl(
-                        buildGuidelinesUrl(
-                            currentAppointmentLabel ??
-                                currentAppointment?.diagnosisType?.[0]?.mkbCode ??
-                                null
+                    const mkbCodes = Array.from(
+                        new Set(
+                            (currentAppointment?.diagnosisType ?? [])
+                                .map((item) => item.mkbCode?.trim().toUpperCase())
+                                .filter((code): code is string => Boolean(code))
                         )
                     );
+                    setGuidelinesUrl(buildGuidelinesUrl(mkbCodes));
                 }
 
                 const drawerItems: InlineDrawerItem[] = appointments.map((a) => ({
@@ -258,7 +487,11 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                     )}
                 </div>
             </div>
-            <AppointmentDetailsTable data={data} />
+            <AppointmentDetailsTable
+                data={data}
+                loadingRecommendations={loadingRecommendations}
+                statusMessage={statusMessage}
+            />
         </div>
     );
 }

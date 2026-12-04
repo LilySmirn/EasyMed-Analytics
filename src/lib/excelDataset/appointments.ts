@@ -41,6 +41,9 @@ export type ExcelAppointmentDetailItem = {
     serviceId: string;
     code: string;
     name: string;
+    originalName: string;
+    normalizedName: string;
+    newName: string;
     assigned: boolean | null;
     reasonNotAssigned: string;
     price: string | null;
@@ -48,6 +51,18 @@ export type ExcelAppointmentDetailItem = {
     isClinicalRecommendation: boolean | null;
     isRequiredByClinicalRecommendation: boolean | null;
     missingMetricsHint: string;
+};
+
+export type ExcelAppointmentDetailsPayload = {
+    services: ExcelAppointmentDetailItem[];
+    mkbCodes: string[];
+    visitType: string | null;
+    doctorId: string | null;
+    visitDate: string | null;
+    visitNumber: string | null;
+    /** Reserved for future source KR ids. Always null until Excel provides them. */
+    clinicalRecommendationIds: null;
+    source: "excel";
 };
 
 export type AppointmentsQuery = {
@@ -228,6 +243,20 @@ export async function queryExcelAppointments(
     };
 }
 
+function uniqueMkbCodes(codes: string[]): string[] {
+    const seen = new Set<string>();
+    const result: string[] = [];
+
+    for (const raw of codes) {
+        const code = raw.trim().toUpperCase();
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        result.push(code);
+    }
+
+    return result;
+}
+
 function mapVisitServicesToDetails(
     visitId: string,
     dataset: Awaited<ReturnType<typeof getExcelDataset>>
@@ -243,12 +272,24 @@ function mapVisitServicesToDetails(
                 : unitPrice != null && item.qty != null
                   ? unitPrice * item.qty
                   : unitPrice;
+        const originalName = service?.name || "";
+        const normalizedName = service?.normalizedName || "";
+        const newName = service?.newName || "";
+        const displayName =
+            service?.displayName ||
+            newName ||
+            normalizedName ||
+            originalName ||
+            `Услуга ${item.serviceSourceId}`;
 
         return {
             id: `${visitId}-${item.serviceSourceId}-${index}`,
             serviceId: item.serviceId,
             code: service?.code || item.serviceSourceId,
-            name: service?.displayName || service?.name || `Услуга ${item.serviceSourceId}`,
+            name: displayName,
+            originalName,
+            normalizedName,
+            newName,
             // visit-service does not confirm assignment or completion status
             assigned: null,
             reasonNotAssigned: MISSING_DATA_LABEL,
@@ -271,6 +312,30 @@ export async function getExcelAppointmentById(
     }
 
     return mapVisitServicesToDetails(appointmentId, dataset);
+}
+
+export async function getExcelAppointmentDetailsPayload(
+    appointmentId: string
+): Promise<ExcelAppointmentDetailsPayload | null> {
+    const dataset = await getExcelDataset();
+    const visit = dataset.visitsById.get(appointmentId);
+
+    if (!visit) {
+        return null;
+    }
+
+    const mkbRows = dataset.visitMkbByVisitId.get(visit.id) ?? [];
+
+    return {
+        services: mapVisitServicesToDetails(appointmentId, dataset),
+        mkbCodes: uniqueMkbCodes(mkbRows.map((item) => item.codeMkb)),
+        visitType: visit.type || null,
+        doctorId: visit.employeeId,
+        visitDate: visit.date,
+        visitNumber: `№${visit.sourceId}`,
+        clinicalRecommendationIds: null,
+        source: "excel",
+    };
 }
 
 export async function getExcelVisitSummary(appointmentId: string) {

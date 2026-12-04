@@ -1,0 +1,484 @@
+{
+  "generatedAt": "2026-12-04T10:54:04.570Z",
+  "before": {
+    "org2_938439": {
+      "sourceMeasures": 236,
+      "aggregatedKrRows": 114,
+      "variantsPreserved": 114,
+      "note": "before fix: variants were collapsed; SMNN lost"
+    }
+  },
+  "after": [
+    {
+      "appointmentId": "org2:938439",
+      "localUrl": "http://localhost:3000/appointments/org2%3A938439",
+      "mkbCodes": [
+        "I48.0"
+      ],
+      "visitType": "repeated",
+      "selections": [
+        {
+          "mkbCode": "I48.0",
+          "status": "selected",
+          "selected": {
+            "id": "382_2",
+            "title": "Фибрилляция и трепетание предсердий",
+            "matchCount": 1,
+            "measureCount": 115,
+            "matchRatio": 0.008696,
+            "rawMeasures": 236
+          },
+          "candidateIds": [
+            "382_2"
+          ]
+        }
+      ],
+      "sourceMeasures": 236,
+      "aggregatedKrRows": 115,
+      "visitOnlyRows": 1,
+      "totalTableRows": 116,
+      "variantsPreservedInRows": 236,
+      "variantsEqualSourceMeasures": true,
+      "smnnStats": {
+        "withCodes": 92,
+        "empty": 144,
+        "sample": [
+          {
+            "title": "Апиксабан",
+            "smnnCodes": [
+              "21.20.10.131-000020-1-00066-0000000000000",
+              "21.20.10.131-000020-1-00058-0000000000000"
+            ]
+          },
+          {
+            "title": "Дабигатран этексилат",
+            "smnnCodes": [
+              "21.20.10.131-000030-1-00093-0000000000000",
+              "21.20.10.131-000030-1-00070-0000000000000",
+              "21.20.10.131-000030-1-00023-0000000000000"
+            ]
+          },
+          {
+            "title": "Ривароксабан",
+            "smnnCodes": [
+              "21.20.10.131-000022-1-00076-0000000000000",
+              "21.20.10.131-000022-1-00006-0000000000000",
+              "21.20.10.131-000022-1-00014-0000000000000",
+              "21.20.10.131-000022-1-00045-0000000000000",
+              "21.20.10.131-000022-1-00077-0000000000000"
+            ]
+          }
+        ]
+      },
+      "clinicalFields": {
+        "withComment": 236,
+        "withPlan": 32,
+        "withDuration": 41
+      },
+      "medAndTreatmentSeparateForSameName": [
+        "антикоагулянтная терапия"
+      ],
+      "mixedTypeRows": 0,
+      "pricedKrRows": 1,
+      "duplicatedPrices": 0,
+      "primaryDeepDive": {
+        "selectedId": "382_2",
+        "selectedTitle": "Фибрилляция и трепетание предсердий",
+        "rawMeasuresInSelected": 236,
+        "expectedRaw": 236,
+        "allRawPreserved": true,
+        "directNormalizeCount": 236,
+        "smnnWithCodes": 92,
+        "smnnEmpty": 144,
+        "anticoagulantRows": [
+          {
+            "name": "антикоагулянтная терапия",
+            "categories": [
+              "treatment"
+            ],
+            "variants": 3
+          },
+          {
+            "name": "Антикоагулянтная терапия",
+            "categories": [
+              "medications"
+            ],
+            "variants": 4
+          },
+          {
+            "name": "Антикоагулянтная терапия перед кардиоверсией",
+            "categories": [
+              "treatment"
+            ],
+            "variants": 1
+          },
+          {
+            "name": "длительная антикоагулянтная терапия",
+            "categories": [
+              "treatment"
+            ],
+            "variants": 1
+          },
+          {
+            "name": "пероральная антикоагулянтная терапия",
+            "categories": [
+              "medications"
+            ],
+            "variants": 2
+          },
+          {
+            "name": "пожизненная антикоагулянтная терапия",
+            "categories": [
+              "treatment"
+            ],
+            "variants": 1
+          },
+          {
+            "name": "системная антикоагулянтная терапия",
+            "categories": [
+              "treatment"
+            ],
+            "variants": 1
+          }
+        ],
+        "apixaban": {
+          "variants": 9,
+          "plans": [
+            "5 мг 2 раза в сутки",
+            "в дозах, одобренных для профилактики инсульта"
+          ],
+          "durations": [
+            "не менее 3 недель"
+          ],
+          "comments": 9,
+          "smnn": [
+            "21.20.10.131-000020-1-00066-0000000000000",
+            "21.20.10.131-000020-1-00058-0000000000000"
+          ]
+        },
+        "ecg": {
+          "section": "required-diagnostics",
+          "variants": 5,
+          "categories": [
+            "indicated-diagnostics",
+            "indicated-diagnostics",
+            "indicated-diagnostics",
+            "required-diagnostics",
+            "indicated-diagnostics"
+          ],
+          "requiredFlags": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "appointmentId": "org1:274705",
+      "localUrl": "http://localhost:3000/appointments/org1%3A274705",
+      "mkbCodes": [
+        "K07.2",
+        "K05.0"
+      ],
+      "visitType": "repeated",
+      "selections": [
+        {
+          "mkbCode": "K07.2",
+          "status": "selected",
+          "selected": {
+            "id": "075",
+            "title": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "matchCount": 1,
+            "measureCount": 29,
+            "matchRatio": 0.034483,
+            "rawMeasures": 36
+          },
+          "candidateIds": [
+            "075",
+            "069",
+            "067",
+            "070",
+            "071"
+          ]
+        },
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 30,
+            "matchRatio": 0.033333,
+            "rawMeasures": 32
+          },
+          "candidateIds": [
+            "021"
+          ]
+        }
+      ],
+      "sourceMeasures": 68,
+      "aggregatedKrRows": 58,
+      "visitOnlyRows": 3,
+      "totalTableRows": 61,
+      "variantsPreservedInRows": 68,
+      "variantsEqualSourceMeasures": true,
+      "smnnStats": {
+        "withCodes": 2,
+        "empty": 66,
+        "sample": [
+          {
+            "title": "Хлоргексидин",
+            "smnnCodes": [
+              "21.20.10.158-000002-1-00026-0000000000000",
+              "21.20.10.158-000002-1-00136-0000000000000",
+              "21.20.10.158-000002-1-00096-0000000000000",
+              "21.20.10.158-000002-1-00137-0000000000000",
+              "21.20.10.158-000002-1-00120-0000000000000",
+              "21.20.10.158-000002-1-00031-0000000000000",
+              "21.20.10.158-000002-1-00104-0000000000000",
+              "21.20.10.158-000002-1-00105-0000000000000",
+              "21.20.10.158-000002-1-00065-0000000000000",
+              "21.20.10.158-000002-1-00138-0000000000000",
+              "21.20.10.158-000002-1-00140-0000000000000",
+              "21.20.10.171-000003-1-00019-0000000000000",
+              "21.20.10.171-000003-1-00056-0000000000000",
+              "21.20.10.171-000003-1-00023-0000000000000"
+            ]
+          },
+          {
+            "title": "Калия перманганат",
+            "smnnCodes": [
+              "21.20.10.158-000022-1-00114-0000000000000"
+            ]
+          }
+        ]
+      },
+      "clinicalFields": {
+        "withComment": 68,
+        "withPlan": 4,
+        "withDuration": 2
+      },
+      "medAndTreatmentSeparateForSameName": [],
+      "mixedTypeRows": 0,
+      "pricedKrRows": 2,
+      "duplicatedPrices": 0
+    },
+    {
+      "appointmentId": "org1:251157",
+      "localUrl": "http://localhost:3000/appointments/org1%3A251157",
+      "mkbCodes": [
+        "K02.1",
+        "K05.0"
+      ],
+      "visitType": "primary",
+      "selections": [
+        {
+          "mkbCode": "K02.1",
+          "status": "selected",
+          "selected": {
+            "id": "1021_1",
+            "title": "Кариес зубов",
+            "matchCount": 2,
+            "measureCount": 97,
+            "matchRatio": 0.020619,
+            "rawMeasures": 117
+          },
+          "candidateIds": [
+            "1021_1",
+            "1015_1"
+          ]
+        },
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 33,
+            "matchRatio": 0.030303,
+            "rawMeasures": 36
+          },
+          "candidateIds": [
+            "021"
+          ]
+        }
+      ],
+      "sourceMeasures": 153,
+      "aggregatedKrRows": 126,
+      "visitOnlyRows": 2,
+      "totalTableRows": 128,
+      "variantsPreservedInRows": 153,
+      "variantsEqualSourceMeasures": true,
+      "smnnStats": {
+        "withCodes": 3,
+        "empty": 150,
+        "sample": [
+          {
+            "title": "Хлоргексидин",
+            "smnnCodes": [
+              "21.20.10.158-000002-1-00026-0000000000000",
+              "21.20.10.158-000002-1-00136-0000000000000",
+              "21.20.10.158-000002-1-00096-0000000000000",
+              "21.20.10.158-000002-1-00137-0000000000000",
+              "21.20.10.158-000002-1-00120-0000000000000",
+              "21.20.10.158-000002-1-00031-0000000000000",
+              "21.20.10.158-000002-1-00104-0000000000000",
+              "21.20.10.158-000002-1-00105-0000000000000",
+              "21.20.10.158-000002-1-00065-0000000000000",
+              "21.20.10.158-000002-1-00138-0000000000000",
+              "21.20.10.158-000002-1-00140-0000000000000",
+              "21.20.10.171-000003-1-00019-0000000000000",
+              "21.20.10.171-000003-1-00056-0000000000000",
+              "21.20.10.171-000003-1-00023-0000000000000"
+            ]
+          },
+          {
+            "title": "Хлоргексидин",
+            "smnnCodes": [
+              "21.20.10.158-000002-1-00026-0000000000000",
+              "21.20.10.158-000002-1-00136-0000000000000",
+              "21.20.10.158-000002-1-00096-0000000000000",
+              "21.20.10.158-000002-1-00137-0000000000000",
+              "21.20.10.158-000002-1-00120-0000000000000",
+              "21.20.10.158-000002-1-00031-0000000000000",
+              "21.20.10.158-000002-1-00104-0000000000000",
+              "21.20.10.158-000002-1-00105-0000000000000",
+              "21.20.10.158-000002-1-00065-0000000000000",
+              "21.20.10.158-000002-1-00138-0000000000000",
+              "21.20.10.158-000002-1-00140-0000000000000",
+              "21.20.10.171-000003-1-00019-0000000000000",
+              "21.20.10.171-000003-1-00056-0000000000000",
+              "21.20.10.171-000003-1-00023-0000000000000"
+            ]
+          },
+          {
+            "title": "Калия перманганат",
+            "smnnCodes": [
+              "21.20.10.158-000022-1-00114-0000000000000"
+            ]
+          }
+        ]
+      },
+      "clinicalFields": {
+        "withComment": 153,
+        "withPlan": 18,
+        "withDuration": 5
+      },
+      "medAndTreatmentSeparateForSameName": [],
+      "mixedTypeRows": 0,
+      "pricedKrRows": 3,
+      "duplicatedPrices": 0
+    },
+    {
+      "appointmentId": "org1:249501",
+      "localUrl": "http://localhost:3000/appointments/org1%3A249501",
+      "mkbCodes": [
+        "K05.0",
+        "K02"
+      ],
+      "visitType": "repeated",
+      "selections": [
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 30,
+            "matchRatio": 0.033333,
+            "rawMeasures": 32
+          },
+          "candidateIds": [
+            "021"
+          ]
+        },
+        {
+          "mkbCode": "K02",
+          "status": "selected",
+          "selected": {
+            "id": "1021_1",
+            "title": "Кариес зубов",
+            "matchCount": 1,
+            "measureCount": 76,
+            "matchRatio": 0.013158,
+            "rawMeasures": 92
+          },
+          "candidateIds": [
+            "1021_1"
+          ]
+        }
+      ],
+      "sourceMeasures": 124,
+      "aggregatedKrRows": 102,
+      "visitOnlyRows": 1,
+      "totalTableRows": 103,
+      "variantsPreservedInRows": 124,
+      "variantsEqualSourceMeasures": true,
+      "smnnStats": {
+        "withCodes": 3,
+        "empty": 121,
+        "sample": [
+          {
+            "title": "Хлоргексидин",
+            "smnnCodes": [
+              "21.20.10.158-000002-1-00026-0000000000000",
+              "21.20.10.158-000002-1-00136-0000000000000",
+              "21.20.10.158-000002-1-00096-0000000000000",
+              "21.20.10.158-000002-1-00137-0000000000000",
+              "21.20.10.158-000002-1-00120-0000000000000",
+              "21.20.10.158-000002-1-00031-0000000000000",
+              "21.20.10.158-000002-1-00104-0000000000000",
+              "21.20.10.158-000002-1-00105-0000000000000",
+              "21.20.10.158-000002-1-00065-0000000000000",
+              "21.20.10.158-000002-1-00138-0000000000000",
+              "21.20.10.158-000002-1-00140-0000000000000",
+              "21.20.10.171-000003-1-00019-0000000000000",
+              "21.20.10.171-000003-1-00056-0000000000000",
+              "21.20.10.171-000003-1-00023-0000000000000"
+            ]
+          },
+          {
+            "title": "Калия перманганат",
+            "smnnCodes": [
+              "21.20.10.158-000022-1-00114-0000000000000"
+            ]
+          },
+          {
+            "title": "Хлоргексидин",
+            "smnnCodes": [
+              "21.20.10.158-000002-1-00026-0000000000000",
+              "21.20.10.158-000002-1-00136-0000000000000",
+              "21.20.10.158-000002-1-00096-0000000000000",
+              "21.20.10.158-000002-1-00137-0000000000000",
+              "21.20.10.158-000002-1-00120-0000000000000",
+              "21.20.10.158-000002-1-00031-0000000000000",
+              "21.20.10.158-000002-1-00104-0000000000000",
+              "21.20.10.158-000002-1-00105-0000000000000",
+              "21.20.10.158-000002-1-00065-0000000000000",
+              "21.20.10.158-000002-1-00138-0000000000000",
+              "21.20.10.158-000002-1-00140-0000000000000",
+              "21.20.10.171-000003-1-00019-0000000000000",
+              "21.20.10.171-000003-1-00056-0000000000000",
+              "21.20.10.171-000003-1-00023-0000000000000"
+            ]
+          }
+        ]
+      },
+      "clinicalFields": {
+        "withComment": 124,
+        "withPlan": 18,
+        "withDuration": 5
+      },
+      "medAndTreatmentSeparateForSameName": [],
+      "mixedTypeRows": 0,
+      "pricedKrRows": 2,
+      "duplicatedPrices": 0
+    }
+  ]
+}

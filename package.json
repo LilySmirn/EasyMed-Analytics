@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "gen:components": "node generate-components-doc.js",
-    "test": "node --test src/lib/indexedDbSyncStrategy.test.js"
+    "test": "node --test src/lib/indexedDbSyncStrategy.test.js src/lib/clinicalRecommendations/normalizeText.test.js src/lib/clinicalRecommendations/matchServices.test.js src/lib/clinicalRecommendations/selectRecommendation.test.js src/lib/clinicalRecommendations/buildAppointmentTable.test.js src/lib/clinicalRecommendations/normalizeUpstream.test.js src/lib/clinicalRecommendations/cache.test.js src/lib/clinicalRecommendations/measureKeys.test.js"
   },
   "dependencies": {
     "@internationalized/date": "^3.10.0",

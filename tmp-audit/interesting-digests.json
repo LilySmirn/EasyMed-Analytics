@@ -1,0 +1,757 @@
+[
+  {
+    "type": "multi-mkb",
+    "appointmentId": "org1:274705",
+    "localUrl": "http://localhost:3000/appointments/org1%3A274705",
+    "mkbCodes": [
+      "K07.2",
+      "K05.0"
+    ],
+    "selections": [
+      {
+        "mkbCode": "K07.2",
+        "status": "selected",
+        "selected": {
+          "id": "075",
+          "title": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+          "matchCount": 1,
+          "measureCount": 36
+        },
+        "candidateCount": 7,
+        "distinctKrIds": [
+          "075",
+          "069",
+          "067",
+          "070",
+          "071"
+        ]
+      },
+      {
+        "mkbCode": "K05.0",
+        "status": "selected",
+        "selected": {
+          "id": "021",
+          "title": "Острый гингивит",
+          "matchCount": 1,
+          "measureCount": 32
+        },
+        "candidateCount": 1,
+        "distinctKrIds": [
+          "021"
+        ]
+      }
+    ],
+    "measuresBeforeDedupAcrossMkbs": 68,
+    "krRowsAfterDedup": 58,
+    "crossMkbMergedExamples": [
+      {
+        "code": "",
+        "name": "Бензетония хлорид",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "medications",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "medications",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A16.07.028",
+        "name": "Ортодонтическая коррекция",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "Протетическое лечение",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A16.07.051",
+        "name": "Профессиональная гигиена полости рта и зубов",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "Санация полости рта",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A16.07.001.002",
+        "name": "Удаление постоянного зуба",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "Устранение вредных привычек",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K07.2",
+            "recommendationId": "075",
+            "recommendationTitle": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "multi-mkb",
+    "appointmentId": "org1:251157",
+    "localUrl": "http://localhost:3000/appointments/org1%3A251157",
+    "mkbCodes": [
+      "K02.1",
+      "K05.0"
+    ],
+    "selections": [
+      {
+        "mkbCode": "K02.1",
+        "status": "selected",
+        "selected": {
+          "id": "1021_1",
+          "title": "Кариес зубов",
+          "matchCount": 2,
+          "measureCount": 117
+        },
+        "candidateCount": 2,
+        "distinctKrIds": [
+          "1021_1",
+          "1015_1"
+        ]
+      },
+      {
+        "mkbCode": "K05.0",
+        "status": "selected",
+        "selected": {
+          "id": "021",
+          "title": "Острый гингивит",
+          "matchCount": 1,
+          "measureCount": 36
+        },
+        "candidateCount": 1,
+        "distinctKrIds": [
+          "021"
+        ]
+      }
+    ],
+    "measuresBeforeDedupAcrossMkbs": 153,
+    "krRowsAfterDedup": 126,
+    "crossMkbMergedExamples": [
+      {
+        "code": "A02.07.002",
+        "name": "Исследование кариозных полостей с использованием стоматологического зонда",
+        "section": "required-diagnostics",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "required-diagnostics",
+            "isRequired": true
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "B03.016.003",
+        "name": "Общий (клинический) анализ крови развернутый",
+        "section": "required-diagnostics",
+        "provenance": [
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "indicated-diagnostics",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "required-diagnostics",
+            "isRequired": true
+          }
+        ]
+      },
+      {
+        "code": "B01.003.004.004",
+        "name": "Аппликационная анестезия",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "Бензетония хлорид",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "medications",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "medications",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A11.07.012",
+        "name": "Глубокое фторирование эмали зуба",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "B04.070.003",
+        "name": "Индивидуальное углубленное профилактическое консультирование по коррекции факторов риска развития неинфекционных заболеваний первичное",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "B01.003.004.005",
+        "name": "Инфильтрационная анестезия",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "контролируемая чистка зубов",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A11.07.024",
+        "name": "Местное применение реминерализующих препаратов в области зуба",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A13.30.007",
+        "name": "Обучение гигиене полости рта",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K05.0",
+            "recommendationId": "021",
+            "recommendationTitle": "Острый гингивит",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A14.07.008",
+        "name": "Обучение гигиене полости рта и зубов индивидуальное, подбор средств и предметов гигиены полости рта",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A12.07.003",
+        "name": "Определение индексов гигиены полости рта",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "scales",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "scales",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "scales",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "scales",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "A16.03.028",
+        "name": "Открытое лечение перелома с внутренней фиксацией",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "",
+        "name": "Очищение поверхности пораженного зуба",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      },
+      {
+        "code": "B01.003.004.002",
+        "name": "Проводниковая анестезия",
+        "section": "other",
+        "provenance": [
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          },
+          {
+            "mkbCode": "K02.1",
+            "recommendationId": "1021_1",
+            "recommendationTitle": "Кариес зубов",
+            "ageCategory": "adult",
+            "categoryId": "treatment",
+            "isRequired": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "multi-candidate",
+    "appointmentId": "org2:934958",
+    "localUrl": "http://localhost:3000/appointments/org2%3A934958",
+    "focusMkb": "Q23.1",
+    "visitType": "repeated",
+    "selectionStatus": "ambiguous",
+    "reason": "no-matches",
+    "candidates": [
+      {
+        "id": "983_1",
+        "title": "Аортальная недостаточность",
+        "age": "adult",
+        "visitType": "repeat",
+        "matchCount": 0,
+        "measureCount": 91,
+        "matchRatio": 0
+      },
+      {
+        "id": "49_3",
+        "title": "Врожденный клапанный стеноз аорты",
+        "age": "child",
+        "visitType": "repeat",
+        "matchCount": 0,
+        "measureCount": 7,
+        "matchRatio": 0
+      }
+    ],
+    "selected": null,
+    "algorithmNote": "selectBestRecommendation фильтрует по visitType, скорит по unique matchCount/matchRatio, при ничьей → ambiguous."
+  },
+  {
+    "type": "multi-candidate",
+    "appointmentId": "org2:934469",
+    "localUrl": "http://localhost:3000/appointments/org2%3A934469",
+    "focusMkb": "I11",
+    "visitType": "repeated",
+    "selectionStatus": "ambiguous",
+    "reason": "no-matches",
+    "candidates": [
+      {
+        "id": "62_3",
+        "title": "Артериальная гипертензия у взрослых",
+        "age": "adult",
+        "visitType": "repeat",
+        "matchCount": 0,
+        "measureCount": 141,
+        "matchRatio": 0
+      },
+      {
+        "id": "571_2",
+        "title": "Артериальная гипертензия у детей",
+        "age": "child",
+        "visitType": "repeat",
+        "matchCount": 0,
+        "measureCount": 109,
+        "matchRatio": 0
+      }
+    ],
+    "selected": null,
+    "algorithmNote": "selectBestRecommendation фильтрует по visitType, скорит по unique matchCount/matchRatio, при ничьей → ambiguous."
+  }
+]

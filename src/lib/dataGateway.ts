@@ -5,6 +5,7 @@ import type { Specialty } from "@/components/SpecialtiesTable/SpecialtiesTable";
 import type { Statistic } from "@/components/StatisticsTable";
 import type { Appointment } from "@/components/AppointmentsTable";
 import type { AppointmentDetail } from "@/components/AppointmentDetailsTable";
+import type { AppointmentDetailsPayload } from "@/lib/clinicalRecommendations/types";
 import {
     clearAllDatasetsFromIndexedDb,
     ensureDatasetInIndexedDb,
@@ -353,16 +354,82 @@ export const dataGateway = {
     },
 
     async getAppointmentById(appointmentId: string, url = `/api/appointments/${appointmentId}`) {
-        const { data, headers } = await requestJsonWithHeaders<AppointmentDetail[]>(url);
+        const { data, headers } = await requestJsonWithHeaders<
+            AppointmentDetailsPayload | AppointmentDetail[]
+        >(url);
+
+        const payload: AppointmentDetailsPayload = Array.isArray(data)
+            ? {
+                  services: data.map((item) => ({
+                      id: item.id,
+                      serviceId: item.serviceId,
+                      code: item.code,
+                      name: item.name,
+                      originalName: item.name,
+                      normalizedName: item.name,
+                      newName: item.name,
+                      price: item.price,
+                      assigned: item.assigned,
+                      reasonNotAssigned: item.reasonNotAssigned,
+                      completed: item.completed,
+                      isClinicalRecommendation: item.isClinicalRecommendation,
+                      isRequiredByClinicalRecommendation:
+                          item.isRequiredByClinicalRecommendation,
+                      missingMetricsHint: item.missingMetricsHint,
+                  })),
+                  mkbCodes: headers.get("X-Mkb-Code") ? [headers.get("X-Mkb-Code") as string] : [],
+                  visitType: headers.get("X-Visit-Type"),
+                  doctorId: headers.get("X-Doctor-Id"),
+                  visitDate: headers.get("X-Visit-Date"),
+                  visitNumber: headers.get("X-Visit-Number")
+                      ? decodeURIComponent(headers.get("X-Visit-Number") as string)
+                      : null,
+                  clinicalRecommendationIds: null,
+                  source: headers.get("X-Data-Source") === "excel" ? "excel" : "mock",
+              }
+            : data;
+
+        const mkbCodesFromHeader = headers.get("X-Mkb-Codes")
+            ? decodeURIComponent(headers.get("X-Mkb-Codes") as string)
+                  .split(",")
+                  .map((code) => code.trim())
+                  .filter(Boolean)
+            : [];
+
+        const mkbCodes =
+            payload.mkbCodes.length > 0
+                ? payload.mkbCodes
+                : mkbCodesFromHeader.length > 0
+                  ? mkbCodesFromHeader
+                  : headers.get("X-Mkb-Code")
+                    ? [headers.get("X-Mkb-Code") as string]
+                    : [];
+
         return {
-            details: data,
-            doctorId: headers.get("X-Doctor-Id"),
-            visitDate: headers.get("X-Visit-Date"),
-            visitNumber: headers.get("X-Visit-Number")
-                ? decodeURIComponent(headers.get("X-Visit-Number") as string)
-                : null,
-            mkbCode: headers.get("X-Mkb-Code"),
-            source: headers.get("X-Data-Source"),
+            payload: {
+                ...payload,
+                mkbCodes,
+                doctorId: payload.doctorId ?? headers.get("X-Doctor-Id"),
+                visitDate: payload.visitDate ?? headers.get("X-Visit-Date"),
+                visitNumber:
+                    payload.visitNumber ??
+                    (headers.get("X-Visit-Number")
+                        ? decodeURIComponent(headers.get("X-Visit-Number") as string)
+                        : null),
+                visitType: payload.visitType ?? headers.get("X-Visit-Type"),
+            },
+            details: payload.services,
+            doctorId: payload.doctorId ?? headers.get("X-Doctor-Id"),
+            visitDate: payload.visitDate ?? headers.get("X-Visit-Date"),
+            visitNumber:
+                payload.visitNumber ??
+                (headers.get("X-Visit-Number")
+                    ? decodeURIComponent(headers.get("X-Visit-Number") as string)
+                    : null),
+            mkbCode: mkbCodes[0] ?? null,
+            mkbCodes,
+            visitType: payload.visitType ?? headers.get("X-Visit-Type"),
+            source: headers.get("X-Data-Source") ?? payload.source,
         };
     },
 

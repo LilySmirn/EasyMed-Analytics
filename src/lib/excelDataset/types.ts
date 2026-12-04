@@ -13,8 +13,14 @@ export type ExcelService = {
     organizationId: string;
     sourceId: string;
     id: string;
+    /** Raw clinic service name from Excel `name`. */
     name: string;
+    /** Excel `нормализация` column when present. */
+    normalizedName: string;
+    /** Excel `new_name` column when present. */
+    newName: string;
     code: string;
+    /** Preferred display label: newName → normalizedName → name. */
     displayName: string;
     price: number | null;
 };

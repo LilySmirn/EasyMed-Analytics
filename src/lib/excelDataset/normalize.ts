@@ -113,11 +113,10 @@ export function normalizeOrganizationSheetData(
             if (!sourceId) return null;
 
             const name = asString(row.name);
+            const normalizedName = asString(row["нормализация"]);
+            const newName = asString(row.new_name);
             const displayName =
-                asString(row.new_name) ||
-                asString(row["нормализация"]) ||
-                name ||
-                `Услуга ${sourceId}`;
+                newName || normalizedName || name || `Услуга ${sourceId}`;
             const code = asString(row.code);
 
             return {
@@ -126,6 +125,8 @@ export function normalizeOrganizationSheetData(
                 sourceId,
                 id: makeScopedId(organizationId, sourceId),
                 name,
+                normalizedName,
+                newName,
                 code,
                 displayName,
                 price: asNumber(row.price),

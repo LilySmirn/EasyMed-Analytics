@@ -1,0 +1,278 @@
+{
+  "multiMkbWithSelectedKr": [
+    {
+      "appointmentId": "org1:274705",
+      "localUrl": "http://localhost:3000/appointments/org1%3A274705",
+      "mkbCodes": [
+        "K07.2",
+        "K05.0"
+      ],
+      "visitType": "repeated",
+      "doctorId": "org1:236",
+      "visitDate": "29.10.2026",
+      "servicesCount": 5,
+      "selections": [
+        {
+          "mkbCode": "K07.2",
+          "status": "selected",
+          "selected": {
+            "id": "075",
+            "title": "Челюстно-лицевые аномалии (включая аномалии прикуса). Аномалии соотношений зубных дуг в сагиттальном направлении. Дистальная окклюзия (прикус)",
+            "matchCount": 1,
+            "measureCount": 36
+          },
+          "candidateCount": 7,
+          "distinctKrIds": [
+            "075",
+            "069",
+            "067",
+            "070",
+            "071"
+          ]
+        },
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 32
+          },
+          "candidateCount": 1,
+          "distinctKrIds": [
+            "021"
+          ]
+        }
+      ],
+      "measuresBeforeDedupAcrossMkbs": 68,
+      "krRowsAfterDedup": 58,
+      "removedByCrossMkbDedup": 10
+    },
+    {
+      "appointmentId": "org1:251157",
+      "localUrl": "http://localhost:3000/appointments/org1%3A251157",
+      "mkbCodes": [
+        "K02.1",
+        "K05.0"
+      ],
+      "visitType": "primary",
+      "doctorId": "org1:236",
+      "visitDate": "28.10.2026",
+      "servicesCount": 5,
+      "selections": [
+        {
+          "mkbCode": "K02.1",
+          "status": "selected",
+          "selected": {
+            "id": "1021_1",
+            "title": "Кариес зубов",
+            "matchCount": 2,
+            "measureCount": 117
+          },
+          "candidateCount": 2,
+          "distinctKrIds": [
+            "1021_1",
+            "1015_1"
+          ]
+        },
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 36
+          },
+          "candidateCount": 1,
+          "distinctKrIds": [
+            "021"
+          ]
+        }
+      ],
+      "measuresBeforeDedupAcrossMkbs": 153,
+      "krRowsAfterDedup": 126,
+      "removedByCrossMkbDedup": 27
+    },
+    {
+      "appointmentId": "org1:249501",
+      "localUrl": "http://localhost:3000/appointments/org1%3A249501",
+      "mkbCodes": [
+        "K05.0",
+        "K02"
+      ],
+      "visitType": "repeated",
+      "doctorId": "org1:311",
+      "visitDate": "28.10.2026",
+      "servicesCount": 3,
+      "selections": [
+        {
+          "mkbCode": "K05.0",
+          "status": "selected",
+          "selected": {
+            "id": "021",
+            "title": "Острый гингивит",
+            "matchCount": 1,
+            "measureCount": 32
+          },
+          "candidateCount": 1,
+          "distinctKrIds": [
+            "021"
+          ]
+        },
+        {
+          "mkbCode": "K02",
+          "status": "selected",
+          "selected": {
+            "id": "1021_1",
+            "title": "Кариес зубов",
+            "matchCount": 1,
+            "measureCount": 92
+          },
+          "candidateCount": 1,
+          "distinctKrIds": [
+            "1021_1"
+          ]
+        }
+      ],
+      "measuresBeforeDedupAcrossMkbs": 124,
+      "krRowsAfterDedup": 102,
+      "removedByCrossMkbDedup": 22
+    }
+  ],
+  "multiCandidateExamples": [
+    {
+      "appointmentId": "org2:934958",
+      "localUrl": "http://localhost:3000/appointments/org2%3A934958",
+      "mkbCodes": [
+        "Q23.1"
+      ],
+      "focusMkb": "Q23.1",
+      "visitType": "repeated",
+      "doctorId": "org2:80",
+      "visitDate": "31.10.2026",
+      "servicesCount": 2,
+      "selectionStatus": "ambiguous",
+      "reason": "no-matches",
+      "distinctCandidateIds": [
+        "983_1",
+        "49_3"
+      ],
+      "candidates": [
+        {
+          "id": "983_1",
+          "title": "Аортальная недостаточность",
+          "age": "adult",
+          "visitType": "repeat",
+          "matchCount": 0,
+          "measureCount": 91,
+          "matchRatio": 0
+        },
+        {
+          "id": "49_3",
+          "title": "Врожденный клапанный стеноз аорты",
+          "age": "child",
+          "visitType": "repeat",
+          "matchCount": 0,
+          "measureCount": 7,
+          "matchRatio": 0
+        }
+      ],
+      "selected": null
+    },
+    {
+      "appointmentId": "org2:934469",
+      "localUrl": "http://localhost:3000/appointments/org2%3A934469",
+      "mkbCodes": [
+        "I11"
+      ],
+      "focusMkb": "I11",
+      "visitType": "repeated",
+      "doctorId": "org2:58",
+      "visitDate": "31.10.2026",
+      "servicesCount": 1,
+      "selectionStatus": "ambiguous",
+      "reason": "no-matches",
+      "distinctCandidateIds": [
+        "62_3",
+        "571_2"
+      ],
+      "candidates": [
+        {
+          "id": "62_3",
+          "title": "Артериальная гипертензия у взрослых",
+          "age": "adult",
+          "visitType": "repeat",
+          "matchCount": 0,
+          "measureCount": 141,
+          "matchRatio": 0
+        },
+        {
+          "id": "571_2",
+          "title": "Артериальная гипертензия у детей",
+          "age": "child",
+          "visitType": "repeat",
+          "matchCount": 0,
+          "measureCount": 109,
+          "matchRatio": 0
+        }
+      ],
+      "selected": null
+    },
+    {
+      "appointmentId": "org2:927833",
+      "localUrl": "http://localhost:3000/appointments/org2%3A927833",
+      "mkbCodes": [
+        "J01.0"
+      ],
+      "focusMkb": "J01.0",
+      "visitType": "primary",
+      "doctorId": "org2:18",
+      "visitDate": "31.10.2026",
+      "servicesCount": 1,
+      "selectionStatus": "selected",
+      "distinctCandidateIds": [
+        "313_3",
+        "037"
+      ],
+      "candidates": [
+        {
+          "id": "313_3",
+          "title": "Острый синусит",
+          "age": "child",
+          "visitType": "primary",
+          "matchCount": 1,
+          "measureCount": 35,
+          "matchRatio": 0.0286
+        },
+        {
+          "id": "313_3",
+          "title": "Острый синусит",
+          "age": "adult",
+          "visitType": "primary",
+          "matchCount": 1,
+          "measureCount": 49,
+          "matchRatio": 0.0204
+        },
+        {
+          "id": "037",
+          "title": "Одонтогенный верхнечелюстной синусит",
+          "age": "adult",
+          "visitType": "primary",
+          "matchCount": 0,
+          "measureCount": 85,
+          "matchRatio": 0
+        }
+      ],
+      "selected": {
+        "id": "313_3",
+        "title": "Острый синусит",
+        "matchCount": 1
+      }
+    }
+  ],
+  "listedAppointments": 20378,
+  "multiMkbFromListCount": 833,
+  "krCacheSize": 26
+}

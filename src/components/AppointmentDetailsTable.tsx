@@ -11,6 +11,7 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import type { ClinicalTableSectionId } from "@/lib/clinicalRecommendations/types";
 
 export interface AppointmentDetail {
     id: string;
@@ -24,10 +25,13 @@ export interface AppointmentDetail {
     isClinicalRecommendation: boolean | null;
     isRequiredByClinicalRecommendation: boolean | null;
     missingMetricsHint?: string;
+    section?: ClinicalTableSectionId;
 }
 
 interface Props {
     data: AppointmentDetail[];
+    statusMessage?: string | null;
+    loadingRecommendations?: boolean;
 }
 
 function YesNoOrMissing({ value }: { value: boolean | null }) {
@@ -38,22 +42,42 @@ function YesNoOrMissing({ value }: { value: boolean | null }) {
     return <>{value ? "Да" : "Нет"}</>;
 }
 
-export function AppointmentDetailsTable({ data }: Props) {
+function resolveSection(item: AppointmentDetail): ClinicalTableSectionId | "legacy-unclassified" {
+    if (item.section) return item.section;
+
+    if (item.isClinicalRecommendation === true && item.isRequiredByClinicalRecommendation === true) {
+        return "required-diagnostics";
+    }
+    if (item.isClinicalRecommendation === true) {
+        return "indicated-diagnostics";
+    }
+    if (item.isClinicalRecommendation === false) {
+        return "other";
+    }
+    return "legacy-unclassified";
+}
+
+export function AppointmentDetailsTable({
+    data,
+    statusMessage,
+    loadingRecommendations = false,
+}: Props) {
     const hasClinicalFlags = data.some(
         (item) =>
+            item.section != null ||
             item.isClinicalRecommendation != null ||
             item.isRequiredByClinicalRecommendation != null
     );
 
     const mandatoryServicesData = data.filter(
-        (d) => d.isClinicalRecommendation === true && d.isRequiredByClinicalRecommendation === true
+        (item) => resolveSection(item) === "required-diagnostics"
     );
     const indicationServicesData = data.filter(
-        (d) => d.isClinicalRecommendation === true && d.isRequiredByClinicalRecommendation !== true
+        (item) => resolveSection(item) === "indicated-diagnostics"
     );
-    const nonClinicalData = data.filter((d) => d.isClinicalRecommendation === false);
+    const otherData = data.filter((item) => resolveSection(item) === "other");
     const unclassifiedData = data.filter(
-        (d) => d.isClinicalRecommendation == null && d.isRequiredByClinicalRecommendation == null
+        (item) => resolveSection(item) === "legacy-unclassified"
     );
 
     const renderGroup = (title: string, groupData: AppointmentDetail[]) => {
@@ -99,37 +123,55 @@ export function AppointmentDetailsTable({ data }: Props) {
     };
 
     return (
-        <TableRoot>
-            <Table>
-                <TableHead>
-                    <TableRow>
-                        <TableHeaderCell>Название назначения/услуги</TableHeaderCell>
-                        <TableHeaderCell className="text-center">Назначено</TableHeaderCell>
-                        <TableHeaderCell className="text-center">Причина неназначения</TableHeaderCell>
-                        <TableHeaderCell className="text-center">Стоимость услуги</TableHeaderCell>
-                        <TableHeaderCell className="text-center">Выполнено пациентами</TableHeaderCell>
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {data.length === 0 ? (
+        <div className="space-y-3">
+            {(loadingRecommendations || statusMessage) && (
+                <div className="text-sm text-gray-600" role="status" aria-live="polite">
+                    {loadingRecommendations ? "Загрузка клинических рекомендаций…" : null}
+                    {!loadingRecommendations && statusMessage ? statusMessage : null}
+                </div>
+            )}
+
+            <TableRoot>
+                <Table>
+                    <TableHead>
                         <TableRow>
-                            <TableCell colSpan={5} className="text-center text-gray-500">
-                                <MissingDataValue value={null} />
-                                <span className="ml-2 text-sm">Нет связанных услуг в текущей выгрузке</span>
-                            </TableCell>
+                            <TableHeaderCell>Название назначения/услуги</TableHeaderCell>
+                            <TableHeaderCell className="text-center">Назначено</TableHeaderCell>
+                            <TableHeaderCell className="text-center">
+                                Причина неназначения
+                            </TableHeaderCell>
+                            <TableHeaderCell className="text-center">Стоимость услуги</TableHeaderCell>
+                            <TableHeaderCell className="text-center">
+                                Выполнено пациентами
+                            </TableHeaderCell>
                         </TableRow>
-                    ) : hasClinicalFlags ? (
-                        <>
-                            {renderGroup("Обязательные услуги", mandatoryServicesData)}
-                            {renderGroup("Услуги по показаниям", indicationServicesData)}
-                            {renderGroup("Не по клиническим рекомендациям", nonClinicalData)}
-                            {renderGroup("Услуги из выгрузки (без статуса КР)", unclassifiedData)}
-                        </>
-                    ) : (
-                        renderGroup("Услуги из выгрузки", unclassifiedData)
-                    )}
-                </TableBody>
-            </Table>
-        </TableRoot>
+                    </TableHead>
+                    <TableBody>
+                        {data.length === 0 ? (
+                            <TableRow>
+                                <TableCell colSpan={5} className="text-center text-gray-500">
+                                    <MissingDataValue value={null} />
+                                    <span className="ml-2 text-sm">
+                                        Нет связанных услуг в текущей выгрузке
+                                    </span>
+                                </TableCell>
+                            </TableRow>
+                        ) : hasClinicalFlags ? (
+                            <>
+                                {renderGroup("Диагностика обязательная", mandatoryServicesData)}
+                                {renderGroup("Диагностика по показаниям", indicationServicesData)}
+                                {renderGroup("Прочее", otherData)}
+                                {renderGroup(
+                                    "Услуги из выгрузки (без статуса КР)",
+                                    unclassifiedData
+                                )}
+                            </>
+                        ) : (
+                            renderGroup("Услуги из выгрузки", unclassifiedData)
+                        )}
+                    </TableBody>
+                </Table>
+            </TableRoot>
+        </div>
     );
 }

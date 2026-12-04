@@ -8,6 +8,7 @@ export {
 export {
     queryExcelAppointments,
     getExcelAppointmentById,
+    getExcelAppointmentDetailsPayload,
     getExcelAppointmentDetailsMap,
     getExcelVisitSummary,
     findExcelEmployee,
@@ -15,6 +16,7 @@ export {
     type AppointmentsQueryResult,
     type ExcelAppointmentListItem,
     type ExcelAppointmentDetailItem,
+    type ExcelAppointmentDetailsPayload,
 } from "@/lib/excelDataset/appointments";
 export {
     queryExcelEmployees,
