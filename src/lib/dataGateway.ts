@@ -326,6 +326,27 @@ export const dataGateway = {
         return requestJson<Nosology[]>(url);
     },
 
+    getNosologiesOukr(url = "/api/nosologies/oukr") {
+        return requestJson<{
+            metrics: Array<{
+                mkbCode: string;
+                oukr: number | null;
+                oukrStatus: NonNullable<Nosology["oukrStatus"]>;
+                oukrCoverage: NonNullable<Nosology["oukrCoverage"]>;
+                assignedOUKRAvg: number | null;
+            }>;
+            progress: {
+                datasetFingerprint: string;
+                krReady: number;
+                krTotal: number;
+                contributionsReady: number;
+                contributionsTotal: number;
+                done: boolean;
+                budgetExhausted: boolean;
+            };
+        }>(url, { cache: "no-store" });
+    },
+
     getNosologyDoctors(nosologyId: string, url = `/api/nosologies/${nosologyId}/doctors`) {
         return requestJson<NosologyDoctor[]>(url);
     },

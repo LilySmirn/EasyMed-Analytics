@@ -14,7 +14,10 @@ function mapExcelNosology(item: ExcelNosologyListItem): Nosology {
         primaryAppointments: item.primaryAppointments,
         repeatAppointments: item.repeatAppointments,
         appointmentsWithoutServices: null,
+        // OUKR is filled asynchronously via /api/nosologies/oukr
         oukr: null,
+        oukrStatus: "pending",
+        oukrCoverage: null,
         assignedOUKRAvg: null,
         servicesCompletedPercent: null,
         overKR: null,

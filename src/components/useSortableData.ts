@@ -38,11 +38,18 @@ export function useSortableData<T>(
                     : valB.localeCompare(valA);
             }
 
-            if (typeof valA === "number" && typeof valB === "number") {
+            const aIsNumber = typeof valA === "number" && Number.isFinite(valA);
+            const bIsNumber = typeof valB === "number" && Number.isFinite(valB);
+
+            // Keep unresolved/async nulls after numeric values so sorting stays stable
+            // while OUKR / assignability metrics load.
+            if (aIsNumber && bIsNumber) {
                 return sortConfig.direction === "asc"
-                    ? valA - valB
-                    : valB - valA;
+                    ? (valA as number) - (valB as number)
+                    : (valB as number) - (valA as number);
             }
+            if (aIsNumber && !bIsNumber) return -1;
+            if (!aIsNumber && bIsNumber) return 1;
 
             return 0;
         });
