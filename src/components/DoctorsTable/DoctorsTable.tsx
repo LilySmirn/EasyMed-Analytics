@@ -87,7 +87,7 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                         {columns.map((col) => (
                             <TableCell
                                 key={String(col.key)}
-                                className={`${col.minWidth ?? ""} ${col.maxWidth ?? ""} whitespace-normal break-words ${col.key === "fullName" ? "whitespace-nowrap break-normal" : ""}`}
+                                className={`${col.minWidth ?? ""} ${col.maxWidth ?? ""} whitespace-normal break-words ${col.key === "fullName" ? "min-w-0 overflow-hidden" : ""}`}
                             >
                                 <SortableHeader
                                     label={col.label}
@@ -123,13 +123,36 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                                               )
                                             : "";
 
+                                    if (col.key === "fullName") {
+                                        return (
+                                            <TableCell
+                                                key={String(col.key)}
+                                                className={`
+                                                    ${col.minWidth ?? ""} ${col.maxWidth ?? ""}
+                                                    min-w-0 overflow-hidden align-middle py-2
+                                                    ${colorClass}
+                                                `}
+                                            >
+                                                <Link
+                                                    href={{
+                                                        pathname: "/appointments",
+                                                        query: { id: doc.id },
+                                                    }}
+                                                    title={doc.fullName}
+                                                    className="min-w-0 max-w-full text-blue-600 hover:underline line-clamp-2 leading-[1.15]"
+                                                >
+                                                    {doc.fullName}
+                                                </Link>
+                                            </TableCell>
+                                        );
+                                    }
+
                                     return (
                                         <TableCell
                                             key={String(col.key)}
                                             className={`
                                         ${col.minWidth ?? ""} ${col.maxWidth ?? ""} 
                                         whitespace-normal break-words
-                                         ${col.key === "fullName" ? "whitespace-nowrap break-normal" : ""}
                                         ${colorClass}
                                     `}
                                         >
