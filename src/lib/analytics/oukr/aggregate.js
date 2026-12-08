@@ -2,8 +2,8 @@ import { arithmeticMean } from "../aggregation/arithmeticMean.js";
 import { normalizeMkbCode } from "../../clinicalRecommendations/normalizeText.js";
 
 /**
- * Aggregate per-visit×MKB contributions into nosology metrics.
- * Uses the same visit set that drives the «Приёмы» column.
+ * Legacy nosology aggregator kept for parity tests and diagnostic scripts.
+ * Production pages aggregate via analytics/service/aggregateBy + metricRegistry.
  *
  * Aggregation rules (per indicator):
  * - OUKR: sum of contribution.value for status === "ok"

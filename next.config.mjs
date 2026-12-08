@@ -23,6 +23,8 @@ const excelTracingRoutes = [
 ];
 
 const nextConfig = {
+    // Allow `NEXT_DIST_DIR=.next-build-check next build` alongside a running `next dev`.
+    distDir: process.env.NEXT_DIST_DIR || ".next",
     eslint: {
         ignoreDuringBuilds: true,
     },

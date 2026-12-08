@@ -144,6 +144,8 @@ export type CandidateMatchScore = {
     matchRatio: number;
     matchedMeasureIds: string[];
     matchedVisitServiceIds: string[];
+    /** Exact measureId → visitServiceId pairs from matching (for compact-cache hydrate). */
+    pairs: Array<{ measureId: string; visitServiceId: string }>;
 };
 
 export type RecommendationFallbackReason = "no-matches" | "tie-broken";
@@ -191,4 +193,39 @@ export type AppointmentDetailsPayload = {
     /** Reserved for future Excel/source KR identifiers. Currently always null. */
     clinicalRecommendationIds: string[] | null;
     source: "excel" | "mock";
+    /**
+     * When true, `rows` were projected on the server via analytics hydrate
+     * (no client-side rematching required).
+     */
+    serverEnriched?: boolean;
+    /** Server-projected appointment table rows (Stage 4). */
+    rows?: AppointmentTableRow[];
+    enrichment?: {
+        unresolvedMkb: Array<{
+            mkbCode: string;
+            reason: string;
+            candidates: Array<{
+                id: string;
+                title: string;
+                ageCategory: string;
+                matchCount: number;
+                matchRatio: number;
+            }>;
+        }>;
+        failedMkb: string[];
+        selectedRecommendations: Array<{
+            mkbCode: string;
+            recommendationId: string;
+            title: string;
+            ageCategory: string;
+            matchCount: number;
+            matchRatio: number;
+            selectedViaFallback: boolean;
+            fallbackReason: RecommendationFallbackReason | null;
+        }>;
+        status: string;
+        oukr: number | null;
+        matchedRequired: number | null;
+        appointmentOukrPercent: number | null;
+    };
 };

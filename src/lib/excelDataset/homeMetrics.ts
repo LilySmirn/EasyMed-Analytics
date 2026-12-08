@@ -1,11 +1,6 @@
+import { selectAnalyticalVisits } from "@/lib/analytics/filters";
 import { getDataPeriodFromDataset, getExcelDataset } from "@/lib/excelDataset/cache";
-import { toLocalDayTime } from "@/lib/excelDataset/format";
-import {
-    matchesSpecialty,
-    matchesVisitType,
-    parseListParam,
-    resolveOrganizationKeysFromBranch,
-} from "@/lib/excelDataset/filterUtils";
+import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     MISSING_DATA_HINT,
     type ExcelVisit,
@@ -79,10 +74,14 @@ export const HOME_AVAILABLE_CARD_TITLES = [
     "Ср.чек приема",
     "Выручка",
     "Повторные приёмы",
+    /**
+     * Progressive: base /api/metrics marks the card available; fact value is filled
+     * by shared analytics chunk (mean of individual visit assignability).
+     */
+    "Соблюдение ОУКР",
 ] as const;
 
 export const HOME_UNAVAILABLE_CARD_TITLES = [
-    "Соблюдение ОУКР",
     "Выполняемость",
     "Ср. назначаемость на прием",
     "Потерянная выручка",
@@ -95,7 +94,8 @@ const HOME_DESCRIPTIONS: Record<string, string> = {
     Выручка:
         "Суммарная стоимость посещений из выгрузки (visit.totalPrice), а не подтверждённые платежи.",
     "Повторные приёмы": "Количество повторных приёмов за выбранный период.",
-    "Соблюдение ОУКР": MISSING_DATA_HINT,
+    "Соблюдение ОУКР":
+        "Средняя назначаемость ОУКР по индивидуальным приёмам целиком (не отношение сумм).",
     Выполняемость: MISSING_DATA_HINT,
     "Ср. назначаемость на прием": MISSING_DATA_HINT,
     "Потерянная выручка": MISSING_DATA_HINT,
@@ -336,7 +336,7 @@ function buildLflByCard(
 }
 
 /**
- * Filters analytical visits with the same TopFilters rules as appointments/employees.
+ * Filters analytical visits with the shared analytics/filters selector.
  * Aggregation is visit-scoped (one row per visit) — diagnoses/services cannot double-count.
  */
 export function filterVisitsForHomeMetrics(
@@ -344,41 +344,12 @@ export function filterVisitsForHomeMetrics(
     employeesById: Map<string, { position: string }>,
     query: HomeMetricsQuery
 ): ExcelVisit[] {
-    const from = query.dateFrom || query.from;
-    const to = query.dateTo || query.to;
-    const fromTime = toLocalDayTime(from);
-    const toTime = toLocalDayTime(to);
-    const doctorIds = new Set(parseListParam(query.doctor));
-    const organizationKeys = resolveOrganizationKeysFromBranch(query.branch);
-    const allowedOrgs = organizationKeys ? new Set(organizationKeys) : null;
-
-    return visits.filter((visit) => {
-        if (allowedOrgs && !allowedOrgs.has(visit.organizationKey)) {
-            return false;
-        }
-
-        if (doctorIds.size > 0 && !doctorIds.has(visit.employeeId)) {
-            return false;
-        }
-
-        if (!matchesVisitType(visit.type, query.type)) {
-            return false;
-        }
-
-        if (fromTime !== undefined || toTime !== undefined) {
-            const visitTime = toLocalDayTime(visit.dateIso);
-            if (visitTime === undefined) return false;
-            if (fromTime !== undefined && visitTime < fromTime) return false;
-            if (toTime !== undefined && visitTime > toTime) return false;
-        }
-
-        const employee = employeesById.get(visit.employeeId);
-        if (!matchesSpecialty(employee?.position, query.specialty)) {
-            return false;
-        }
-
-        return true;
-    });
+    const filterable = visits.map((visit) => ({
+        ...visit,
+        visitType: visit.type,
+        specialty: employeesById.get(visit.employeeId)?.position ?? null,
+    }));
+    return selectAnalyticalVisits(filterable, query).visits;
 }
 
 export async function queryExcelHomeMetrics(

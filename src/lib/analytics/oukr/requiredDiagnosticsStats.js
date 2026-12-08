@@ -1,8 +1,9 @@
-import { buildAppointmentTable } from "../../clinicalRecommendations/buildAppointmentTable.js";
+import { evaluateMeasures } from "../process/evaluateMeasures.js";
+import { computeRequiredMeasureStats } from "../process/measureStats.js";
 
 /**
- * Count unique required-diagnostics rows and how many of them matched visit services.
- * Reuses appointment-table matching + deduplication for a single MKB selection.
+ * Count unique required-diagnostics measures and how many of them matched visit services.
+ * Uses the shared domain evaluation path (not UI table rows).
  *
  * @param {string} mkbCode
  * @param {import("../../clinicalRecommendations/types.ts").RecommendationSelectionResult} selection
@@ -18,26 +19,10 @@ export function computeRequiredDiagnosticsStats(
         return null;
     }
 
-    const table = buildAppointmentTable({
+    const evaluated = evaluateMeasures({
         selectedByMkb: [{ mkbCode, selection }],
         visitServices,
     });
 
-    const requiredRows = table.rows.filter(
-        (row) =>
-            row.isClinicalRecommendation === true &&
-            row.section === "required-diagnostics"
-    );
-
-    let matchedRequired = 0;
-    for (const row of requiredRows) {
-        if (row.matchedVisitServiceId) {
-            matchedRequired += 1;
-        }
-    }
-
-    return {
-        oukr: requiredRows.length,
-        matchedRequired,
-    };
+    return computeRequiredMeasureStats(evaluated.measures);
 }

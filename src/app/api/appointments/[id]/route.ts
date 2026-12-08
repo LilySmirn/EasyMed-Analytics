@@ -3,6 +3,9 @@ import { appointmentsDetails } from "@/app/data/mockAppointmentDetails";
 import type { AppointmentDetailsPayload } from "@/lib/clinicalRecommendations/types";
 import { isExcelDataSource } from "@/lib/dataSource";
 import { getExcelAppointmentDetailsPayload } from "@/lib/excelDataset/appointments";
+import { createAnalyticsService } from "@/lib/analytics/service/analyticsService";
+import { getAnalyticalVisitSource } from "@/lib/analytics/visitSourceFactory";
+import type { AnalyticalVisit } from "@/lib/analytics/types";
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
     const { id } = params;
@@ -15,19 +18,22 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
             return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
         }
 
-        return NextResponse.json(payload, {
+        const enriched = await enrichExcelAppointmentDetails(id, payload);
+
+        return NextResponse.json(enriched, {
             headers: {
                 "X-Data-Source": "excel",
-                ...(payload.doctorId ? { "X-Doctor-Id": payload.doctorId } : {}),
-                ...(payload.visitDate ? { "X-Visit-Date": payload.visitDate } : {}),
-                ...(payload.visitNumber
-                    ? { "X-Visit-Number": encodeURIComponent(payload.visitNumber) }
+                ...(enriched.doctorId ? { "X-Doctor-Id": enriched.doctorId } : {}),
+                ...(enriched.visitDate ? { "X-Visit-Date": enriched.visitDate } : {}),
+                ...(enriched.visitNumber
+                    ? { "X-Visit-Number": encodeURIComponent(enriched.visitNumber) }
                     : {}),
-                ...(payload.mkbCodes[0] ? { "X-Mkb-Code": payload.mkbCodes[0] } : {}),
-                ...(payload.mkbCodes.length
-                    ? { "X-Mkb-Codes": encodeURIComponent(payload.mkbCodes.join(",")) }
+                ...(enriched.mkbCodes[0] ? { "X-Mkb-Code": enriched.mkbCodes[0] } : {}),
+                ...(enriched.mkbCodes.length
+                    ? { "X-Mkb-Codes": encodeURIComponent(enriched.mkbCodes.join(",")) }
                     : {}),
-                ...(payload.visitType ? { "X-Visit-Type": payload.visitType } : {}),
+                ...(enriched.visitType ? { "X-Visit-Type": enriched.visitType } : {}),
+                ...(enriched.serverEnriched ? { "X-Server-Enriched": "1" } : {}),
             },
         });
     }
@@ -49,7 +55,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
         isRequiredByClinicalRecommendation: Boolean(detail.mandatoryOukr),
     }));
 
-    const payload: AppointmentDetailsPayload = {
+    const mockPayload: AppointmentDetailsPayload = {
         services,
         mkbCodes: [],
         visitType: null,
@@ -60,9 +66,85 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
         source: "mock",
     };
 
-    return NextResponse.json(payload, {
+    return NextResponse.json(mockPayload, {
         headers: {
             "X-Data-Source": "mock",
         },
     });
+}
+
+async function enrichExcelAppointmentDetails(
+    appointmentId: string,
+    payload: AppointmentDetailsPayload
+): Promise<AppointmentDetailsPayload> {
+    const source = getAnalyticalVisitSource();
+    if (!source || payload.mkbCodes.length === 0) {
+        return payload;
+    }
+
+    try {
+        const visits = await source.getVisits({});
+        const visit = visits.find((item) => item.id === appointmentId) ?? null;
+        if (!visit) {
+            return payload;
+        }
+
+        const service = createAnalyticsService({ source });
+        const { processed, table } = await service.getAppointmentDetails(visit as AnalyticalVisit, {
+            fetchKr: true,
+        });
+
+        const selectedRecommendations = (processed.diagnoses ?? [])
+            .filter((diagnosis) => diagnosis.recommendationId)
+            .map((diagnosis) => ({
+                mkbCode: diagnosis.mkbCode,
+                recommendationId: diagnosis.recommendationId as string,
+                title: diagnosis.recommendationTitle ?? "",
+                ageCategory: "",
+                matchCount: 0,
+                matchRatio: 0,
+                selectedViaFallback: Boolean(diagnosis.selectedViaFallback),
+                fallbackReason: diagnosis.fallbackReason ?? null,
+            }));
+
+        const unresolvedMkb = (processed.diagnoses ?? [])
+            .filter(
+                (diagnosis) =>
+                    diagnosis.status === "missing-kr" ||
+                    diagnosis.status === "error" ||
+                    !diagnosis.recommendationId
+            )
+            .map((diagnosis) => ({
+                mkbCode: diagnosis.mkbCode,
+                reason:
+                    diagnosis.status === "missing-kr"
+                        ? "no-candidates"
+                        : diagnosis.status === "error"
+                          ? "error"
+                          : "no-matches",
+                candidates: [],
+            }));
+
+        const failedMkb = (processed.diagnoses ?? [])
+            .filter((diagnosis) => diagnosis.status === "error")
+            .map((diagnosis) => diagnosis.mkbCode);
+
+        return {
+            ...payload,
+            serverEnriched: true,
+            rows: table.rows,
+            enrichment: {
+                unresolvedMkb,
+                failedMkb,
+                selectedRecommendations,
+                status: processed.status,
+                oukr: processed.oukr,
+                matchedRequired: processed.matchedRequired,
+                appointmentOukrPercent: processed.appointmentOukrPercent,
+            },
+        };
+    } catch (error) {
+        console.error("[api/appointments/:id] server enrich failed", error);
+        return payload;
+    }
 }

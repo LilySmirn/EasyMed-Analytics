@@ -9,7 +9,6 @@ import { RiExternalLinkLine } from "@remixicon/react";
 import { AppointmentSummary, dataGateway } from "@/lib/dataGateway";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { useFilters } from "@/context/FiltersContext";
-import { enrichAppointmentDetailsWithClinicalRecommendations } from "@/lib/clinicalRecommendations/enrichAppointmentDetails";
 import type {
     AppointmentDetailService,
     AppointmentDetailsPayload,
@@ -274,45 +273,30 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                     return;
                 }
 
-                // Excel: never show unclassified "Услуги из выгрузки" with dashes.
-                const factualRows = mapExcelServicesAsOther(payload.services);
-                setData(factualRows);
-                setLoading(false);
-
-                const shouldLoadKr = result.mkbCodes.length > 0;
-                if (!shouldLoadKr) {
+                // Stage 4: prefer server hydrate from the shared analytics service.
+                if (payload.serverEnriched && payload.rows && payload.rows.length > 0) {
+                    setData(mapRowsToAppointmentDetails(payload.rows));
+                    setStatusMessage(
+                        buildStatusMessage({
+                            failedMkb: payload.enrichment?.failedMkb ?? [],
+                            unresolvedMkb: payload.enrichment?.unresolvedMkb ?? [],
+                            selectedRecommendations:
+                                payload.enrichment?.selectedRecommendations ?? [],
+                        })
+                    );
+                    setLoading(false);
+                    setLoadingRecommendations(false);
                     return;
                 }
 
-                setLoadingRecommendations(true);
-
-                try {
-                    const enrichment = await enrichAppointmentDetailsWithClinicalRecommendations(
-                        payload
-                    );
-                    if (!isCurrent()) return;
-
-                    setData(mapRowsToAppointmentDetails(enrichment.rows));
+                // Fallback: factual Excel services only (no client-side rematching).
+                setData(mapExcelServicesAsOther(payload.services));
+                setLoading(false);
+                setLoadingRecommendations(false);
+                if (result.mkbCodes.length > 0 && !payload.serverEnriched) {
                     setStatusMessage(
-                        buildStatusMessage({
-                            failedMkb: enrichment.failedMkb,
-                            unresolvedMkb: enrichment.unresolvedMkb,
-                            selectedRecommendations: enrichment.selectedRecommendations,
-                        })
+                        "Не удалось получить серверную модель приёма по клиническим рекомендациям."
                     );
-                } catch (error) {
-                    console.error(
-                        "[AppointmentDetailsPage] Failed to enrich with clinical recommendations",
-                        error
-                    );
-                    if (!isCurrent()) return;
-                    // Keep factual Excel services already on screen.
-                    setData(factualRows);
-                    setStatusMessage("Не удалось загрузить клинические рекомендации.");
-                } finally {
-                    if (isCurrent()) {
-                        setLoadingRecommendations(false);
-                    }
                 }
             } catch (error) {
                 console.error("[AppointmentDetailsPage] Failed to load appointment details", error);

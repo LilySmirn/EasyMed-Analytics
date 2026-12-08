@@ -15,6 +15,8 @@ function mapExcelEmployeeToDoctor(employee: ExcelEmployeeListItem): Doctor {
         primary: employee.primaryCount,
         repeatAppointments: employee.repeatedCount,
         requiredKR: null,
+        oukrStatus: "pending",
+        oukrCoverage: null,
         krServicesDone: null,
         deviationPercent: null,
         totalServices: null,

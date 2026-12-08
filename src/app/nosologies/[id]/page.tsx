@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NosologyDoctorsTable, NosologyDoctor } from "@/components/NosologyDoctorsTable";
 import { BackButton } from "@/components/BackButton";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
@@ -11,12 +11,54 @@ import { applyFilters } from "@/utils/applyFilters";
 import { buildDoctorFilterOptions } from "@/utils/doctorFilterOptions";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { dataGateway } from "@/lib/dataGateway";
+import {
+    pollOukrEnrichment,
+    readOukrFields,
+} from "@/lib/analytics/client/oukrEnrichment";
+import type { AnalyticalGroupRow } from "@/lib/analytics/service/types";
+import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+
+function mergeNosologyDoctorOukr(
+    rows: NosologyDoctor[],
+    groups: AnalyticalGroupRow[]
+): NosologyDoctor[] {
+    if (groups.length === 0) return rows;
+    const byDoctor = new Map<string, AnalyticalGroupRow>();
+    for (const group of groups) {
+        const doctorId = group.labels.doctorId;
+        if (!doctorId) continue;
+        byDoctor.set(doctorId, group);
+    }
+
+    return rows.map((row) => {
+        const group = byDoctor.get(row.id);
+        if (!group) return row;
+        const fields = readOukrFields(group);
+        const status = normalizeAnalyticalDisplayStatus(fields.status);
+        if (status === "pending" && fields.oukr == null && fields.assignability == null) {
+            return {
+                ...row,
+                oukrStatus: "pending",
+                oukrCoverage: fields.coverage,
+            };
+        }
+        return {
+            ...row,
+            requiredServices: fields.oukr,
+            assignPercent: fields.assignability,
+            oukrStatus: status ?? "pending",
+            oukrCoverage: fields.coverage,
+        };
+    });
+}
 
 export default function NosologyPage({ params }: { params: { id: string } }) {
     const nosologyId = decodeURIComponent(params.id);
     const [doctors, setDoctors] = useState<NosologyDoctor[]>([]);
     const [loading, setLoading] = useState(true);
     const [resolvedName, setResolvedName] = useState<string | null>(null);
+    const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
+    const requestIdRef = useRef(0);
     const searchParams = useSearchParams();
     const nameFromQuery = searchParams.get("name");
 
@@ -27,6 +69,7 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
         if (!filtersReady) return;
 
         let cancelled = false;
+        const requestId = ++requestIdRef.current;
 
         async function loadDoctors() {
             setLoading(true);
@@ -42,18 +85,34 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
                     )
                 );
 
-                if (cancelled) return;
+                if (cancelled || requestId !== requestIdRef.current) return;
 
                 setDoctors(data);
                 setDoctorOptions(buildDoctorFilterOptions(data, (doctor) => doctor.name));
+                setLoading(false);
+
+                if (dataSource !== "excel" || data.length === 0) return;
+
+                await pollOukrEnrichment({
+                    filters: filtersWithoutDoctor,
+                    dateRange,
+                    groupBy: "doctor-within-nosology",
+                    grain: "visit-mkb",
+                    priority: [nosologyId],
+                    contextNosology: nosologyId,
+                    responseKeys: data.map((row) => row.id),
+                    onChunk: (payload) => {
+                        if (cancelled || requestId !== requestIdRef.current) return;
+                        setDoctors((prev) => mergeNosologyDoctorOukr(prev, payload.groups));
+                    },
+                    shouldCancel: () =>
+                        cancelled || requestId !== requestIdRef.current,
+                });
             } catch (error) {
                 console.error("[NosologyPage] Failed to load doctors", error);
-                if (!cancelled) {
+                if (!cancelled && requestId === requestIdRef.current) {
                     setDoctors([]);
                     setDoctorOptions([]);
-                }
-            } finally {
-                if (!cancelled) {
                     setLoading(false);
                 }
             }
@@ -64,7 +123,7 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
         return () => {
             cancelled = true;
         };
-    }, [dateRange, filters, filtersReady, nosologyId, setDoctorOptions]);
+    }, [dataSource, dateRange, filters, filtersReady, nosologyId, setDoctorOptions]);
 
     useEffect(() => {
         setCurrentId(nosologyId);

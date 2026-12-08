@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppointmentsTable, Appointment } from '@/components/AppointmentsTable';
 import { BackButton } from "@/components/BackButton";
@@ -14,6 +14,47 @@ import { ExcelDataPeriodHint } from "@/components/ExcelDataPeriodHint";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { dataGateway, type ExcelEmployeeListItem } from "@/lib/dataGateway";
 import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
+import {
+    pollOukrEnrichment,
+    readOukrFields,
+} from "@/lib/analytics/client/oukrEnrichment";
+import type { AnalyticalGroupRow } from "@/lib/analytics/service/types";
+import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+
+function mergeAppointmentOukr(
+    rows: Appointment[],
+    groups: AnalyticalGroupRow[]
+): Appointment[] {
+    if (groups.length === 0) return rows;
+    const byVisit = new Map<string, AnalyticalGroupRow>();
+    for (const group of groups) {
+        const visitId = group.labels.visitId || group.key;
+        if (!visitId) continue;
+        byVisit.set(visitId, group);
+    }
+
+    return rows.map((row) => {
+        const group = byVisit.get(row.id);
+        if (!group) return row;
+        const fields = readOukrFields(group);
+        const status = normalizeAnalyticalDisplayStatus(fields.status);
+        if (status === "pending" && fields.oukr == null && fields.assignability == null) {
+            return {
+                ...row,
+                oukrStatus: "pending",
+                oukrCoverage: fields.coverage,
+            };
+        }
+        return {
+            ...row,
+            requiredServices: fields.oukr,
+            assignedRequired: fields.matchedRequired,
+            assignmentPercent: fields.assignability,
+            oukrStatus: status ?? "pending",
+            oukrCoverage: fields.coverage,
+        };
+    });
+}
 
 type DrawerDoctor = Doctor & { city?: string; department?: string };
 
@@ -34,6 +75,7 @@ export default function AppointmentsPageInner() {
     const [doctorName, setDoctorName] = useState<string | null>(null);
     const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
     const [sourceReady] = useState(true);
+    const oukrRequestIdRef = useRef(0);
 
     const { setItems, setCurrentId } = useInlineDrawer();
     const { filters, dateRange, filtersReady } = useFilters();
@@ -76,23 +118,27 @@ export default function AppointmentsPageInner() {
         if (!doctorId || !sourceReady || !filtersReady) return;
 
         setLoading(true);
+        const requestId = ++oukrRequestIdRef.current;
 
         try {
             const filterDoctorIds = Array.isArray(filters.doctor) ? filters.doctor : [];
             // Page doctor is navigation context; TopFilters doctor further restricts when set.
-            const effectiveDoctorIds =
-                filterDoctorIds.length > 0
-                    ? filterDoctorIds.includes(doctorId)
-                        ? [doctorId]
-                        : []
-                    : [doctorId];
+            // Empty intersection must yield an empty result — not “all doctors”.
+            const doctorIntersectEmpty =
+                filterDoctorIds.length > 0 && !filterDoctorIds.includes(doctorId);
+            if (doctorIntersectEmpty) {
+                setAppointments([]);
+                setTotal(0);
+                setLoading(false);
+                return;
+            }
 
             const filtersWithoutDoctor = { ...filters, doctor: [] as string[] };
 
             const url = buildUrlWithTopFilters("/api/appointments", filtersWithoutDoctor, {
                 dateRange,
                 extraParams: {
-                    doctorId: effectiveDoctorIds.join(","),
+                    doctorId,
                     page,
                     pageSize: DEFAULT_PAGE_SIZE,
                     sort: sortKey,
@@ -104,12 +150,39 @@ export default function AppointmentsPageInner() {
             });
 
             const result = await dataGateway.getAppointmentsPage(url);
+            if (requestId !== oukrRequestIdRef.current) return;
             setAppointments(result.items);
             setTotal(result.total);
-        } finally {
             setLoading(false);
+
+            if (dataSource !== "excel" || result.items.length === 0) return;
+
+            const visitIds = result.items.map((item) => item.id);
+            await pollOukrEnrichment({
+                filters: filtersWithoutDoctor,
+                dateRange,
+                groupBy: "visit",
+                grain: "visit",
+                visitIds,
+                responseKeys: visitIds,
+                contextDoctorId: doctorId,
+                contextNosology: nosologyId,
+                contextSpecialty: specialtyName,
+                onChunk: (payload) => {
+                    if (requestId !== oukrRequestIdRef.current) return;
+                    setAppointments((prev) => mergeAppointmentOukr(prev, payload.groups));
+                },
+                shouldCancel: () => requestId !== oukrRequestIdRef.current,
+            });
+        } catch {
+            if (requestId === oukrRequestIdRef.current) {
+                setAppointments([]);
+                setTotal(0);
+                setLoading(false);
+            }
         }
     }, [
+        dataSource,
         dateRange,
         doctorId,
         filters,
@@ -124,6 +197,9 @@ export default function AppointmentsPageInner() {
 
     useEffect(() => {
         void loadAppointments();
+        return () => {
+            oukrRequestIdRef.current += 1;
+        };
     }, [loadAppointments]);
 
     useEffect(() => {

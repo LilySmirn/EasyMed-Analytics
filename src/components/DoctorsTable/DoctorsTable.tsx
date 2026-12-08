@@ -11,11 +11,20 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import {
+    AnalyticalMetricValue,
+    type AnalyticalDisplayCoverage,
+    type AnalyticalDisplayStatus,
+} from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
+export type DoctorOukrStatus = Exclude<
+    AnalyticalDisplayStatus,
+    null | undefined | "empty"
+>;
 
 export interface Doctor {
     id: string;
@@ -24,6 +33,9 @@ export interface Doctor {
     appointments: number;
     primary: number;
     requiredKR: number | null;
+    /** Lifecycle of connected OUKR cells; omit/undefined in mock mode. */
+    oukrStatus?: DoctorOukrStatus | null;
+    oukrCoverage?: AnalyticalDisplayCoverage | null;
     krServicesDone: number | null;
     deviationPercent: number | null;
     totalServices: number | null;
@@ -66,13 +78,40 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
     };
 
     const formatCellValue = (col: ColumnConfig, row: Doctor) => {
+        if (col.key === "requiredKR") {
+            return (
+                <AnalyticalMetricValue
+                    value={row.requiredKR}
+                    status={row.oukrStatus}
+                    coverage={row.oukrCoverage}
+                    kind="count"
+                />
+            );
+        }
+
+        if (col.key === "assignedOUKRAvg") {
+            return (
+                <AnalyticalMetricValue
+                    value={row.assignedOUKRAvg}
+                    status={row.oukrStatus}
+                    coverage={row.oukrCoverage}
+                    kind="percent"
+                />
+            );
+        }
+
         const value = row[col.key];
 
         if (value == null || value === "") {
             return <MissingDataValue />;
         }
 
+        if (typeof value === "object") {
+            return <MissingDataValue />;
+        }
+
         if (PERCENT_KEYS.has(col.key) && typeof value === "number") {
+            // assignedOUKRAvg is handled above; keep legacy formatting for other percents.
             return `${value} %`;
         }
 
@@ -151,7 +190,7 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                                         <TableCell
                                             key={String(col.key)}
                                             className={`
-                                        ${col.minWidth ?? ""} ${col.maxWidth ?? ""} 
+                                        ${col.minWidth ?? ""} ${col.maxWidth ?? ""}
                                         whitespace-normal break-words
                                         ${colorClass}
                                     `}

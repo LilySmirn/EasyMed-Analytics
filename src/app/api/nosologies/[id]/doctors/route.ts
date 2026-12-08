@@ -12,6 +12,8 @@ function mapExcelNosologyDoctor(item: ExcelNosologyDoctorListItem): NosologyDoct
         name: item.label,
         diagnosesCount: item.diagnosesCount,
         requiredServices: null,
+        oukrStatus: "pending",
+        oukrCoverage: null,
         assignPercent: null,
         completionPercent: null,
         deviationPercent: null,

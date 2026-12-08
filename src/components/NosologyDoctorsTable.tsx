@@ -11,15 +11,27 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import {
+    AnalyticalMetricValue,
+    type AnalyticalDisplayCoverage,
+    type AnalyticalDisplayStatus,
+} from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
+export type NosologyDoctorOukrStatus = Exclude<
+    AnalyticalDisplayStatus,
+    null | undefined | "empty"
+>;
 
 export interface NosologyDoctor {
     id: string;
     name: string;
     diagnosesCount: number;
     requiredServices: number | null;
+    /** Lifecycle of connected OUKR cells; omit/undefined in mock mode. */
+    oukrStatus?: NosologyDoctorOukrStatus | null;
+    oukrCoverage?: AnalyticalDisplayCoverage | null;
     assignPercent: number | null;
     completionPercent: number | null;
     deviationPercent: number | null;
@@ -63,7 +75,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                         </TableCell>
                         <TableCell>
                             <SortableHeader
-                                label="Процент назначений ОУКР"
+                                label="Средняя назначаемость ОУКР"
                                 columnKey="assignPercent"
                                 sortConfig={sortConfig}
                                 onSort={requestSort}
@@ -139,7 +151,12 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                             : undefined
                                     }
                                 >
-                                    <MissingDataValue value={doctor.assignPercent} suffix="%" />
+                                    <AnalyticalMetricValue
+                                        value={doctor.assignPercent}
+                                        status={doctor.oukrStatus}
+                                        coverage={doctor.oukrCoverage}
+                                        kind="percent"
+                                    />
                                 </TableCell>
                                 <TableCell
                                     className={

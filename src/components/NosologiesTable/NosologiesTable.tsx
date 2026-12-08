@@ -11,19 +11,20 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import {
+    AnalyticalMetricValue,
+    type AnalyticalDisplayCoverage,
+    type AnalyticalDisplayStatus,
+} from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
-import { formatDisplayPercent } from "@/lib/analytics/formulas/formatDisplayPercent.js";
-
-export type NosologyOukrStatus =
-    | "ok"
-    | "pending"
-    | "partial"
-    | "missing-kr"
-    | "error";
+export type NosologyOukrStatus = Exclude<
+    AnalyticalDisplayStatus,
+    null | undefined | "empty"
+>;
 
 export interface Nosology {
     id: string;
@@ -37,14 +38,7 @@ export interface Nosology {
     oukr: number | null;
     /** Lifecycle of the OUKR cell; omit/undefined in mock mode. */
     oukrStatus?: NosologyOukrStatus | null;
-    oukrCoverage?: {
-        ready: number;
-        total: number;
-        missingKr: number;
-        error: number;
-        pending: number;
-        fallback: number;
-    } | null;
+    oukrCoverage?: AnalyticalDisplayCoverage | null;
     assignedOUKRAvg: number | null;
     servicesCompletedPercent: number | null;
     overKR: number | null;
@@ -87,138 +81,27 @@ export function NosologiesTable({ data }: NosologiesTableProps) {
         return typeof value === "number" ? value : null;
     };
 
-    const formatOukrCell = (item: Nosology) => {
-        const status = item.oukrStatus ?? null;
-        const coverage = item.oukrCoverage;
-
-        if (status === "pending" || (status == null && item.oukr == null)) {
-            return (
-                <span className="text-gray-400" title="Расчёт ОУКР…">
-                    …
-                </span>
-            );
-        }
-
-        if (status === "missing-kr") {
-            return (
-                <MissingDataValue hint="Клинические рекомендации отсутствуют" />
-            );
-        }
-
-        if (status === "error") {
-            return <MissingDataValue hint="Ошибка загрузки клинических рекомендаций" />;
-        }
-
-        if (status === "partial") {
-            if (item.oukr == null) {
-                return (
-                    <span
-                        className="text-gray-400"
-                        title={
-                            coverage
-                                ? `ОУКР рассчитан для ${coverage.ready} из ${coverage.total} приёмов`
-                                : "Частичный расчёт ОУКР"
-                        }
-                    >
-                        …
-                    </span>
-                );
-            }
-
-            return (
-                <span
-                    title={
-                        coverage
-                            ? `ОУКР рассчитан для ${coverage.ready} из ${coverage.total} приёмов`
-                            : "Частичный расчёт ОУКР"
-                    }
-                >
-                    {item.oukr}*
-                </span>
-            );
-        }
-
-        if (item.oukr == null) {
-            return <MissingDataValue />;
-        }
-
-        const fallbackHint =
-            coverage && coverage.fallback > 0
-                ? ` · fallback: ${coverage.fallback}`
-                : "";
-        return (
-            <span
-                title={
-                    coverage
-                        ? `Готово: ${coverage.ready}/${coverage.total}${fallbackHint}`
-                        : undefined
-                }
-            >
-                {item.oukr}
-            </span>
-        );
-    };
-
-    const formatAssignedOukrAvgCell = (item: Nosology) => {
-        const status = item.oukrStatus ?? null;
-        const coverage = item.oukrCoverage;
-        const value = item.assignedOUKRAvg;
-
-        if (status === "pending" || (status == null && item.oukr == null && value == null)) {
-            return (
-                <span className="text-gray-400" title="Расчёт средней назначаемости ОУКР…">
-                    …
-                </span>
-            );
-        }
-
-        if (status === "error") {
-            return <MissingDataValue hint="Ошибка загрузки клинических рекомендаций" />;
-        }
-
-        if (status === "partial") {
-            if (value == null) {
-                return (
-                    <span
-                        className="text-gray-400"
-                        title={
-                            coverage
-                                ? `Показатель рассчитан для ${coverage.ready} из ${coverage.total} приёмов`
-                                : "Частичный расчёт средней назначаемости ОУКР"
-                        }
-                    >
-                        …
-                    </span>
-                );
-            }
-
-            return (
-                <span
-                    title={
-                        coverage
-                            ? `Показатель рассчитан для ${coverage.ready} из ${coverage.total} приёмов`
-                            : "Частичный расчёт средней назначаемости ОУКР"
-                    }
-                >
-                    {formatDisplayPercent(value)}*
-                </span>
-            );
-        }
-
-        if (value == null) {
-            return <MissingDataValue />;
-        }
-
-        return formatDisplayPercent(value);
-    };
-
     const formatCellValue = (col: ColumnConfig, item: Nosology): React.ReactNode => {
         if (col.key === "oukr") {
-            return formatOukrCell(item);
+            return (
+                <AnalyticalMetricValue
+                    value={item.oukr}
+                    status={item.oukrStatus}
+                    coverage={item.oukrCoverage}
+                    kind="count"
+                />
+            );
         }
 
         if (col.key === "assignedOUKRAvg") {
-            return formatAssignedOukrAvgCell(item);
+            return (
+                <AnalyticalMetricValue
+                    value={item.assignedOUKRAvg}
+                    status={item.oukrStatus}
+                    coverage={item.oukrCoverage}
+                    kind="percent"
+                />
+            );
         }
 
         const value = item[col.key];

@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import { isExcelDataSource } from "@/lib/dataSource";
-import { processOukrChunk } from "@/lib/analytics/oukr/processChunk";
+import {
+    METRIC_OUKR,
+    METRIC_OUKR_ASSIGNABILITY,
+} from "@/lib/analytics/metrics/definitions/oukr.js";
+import {
+    analyticsChunkParamsFromSearchParams,
+    runAnalyticsChunkRequest,
+} from "@/lib/analytics/service/chunkRequest";
 import { getAnalyticalVisitSource } from "@/lib/analytics/visitSourceFactory";
+import type { OukrCellStatus, OukrChunkResult, OukrNosologyMetric } from "@/lib/analytics/oukr/types";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -9,17 +17,9 @@ export const revalidate = 0;
 /** Hobby/Pro-safe default; overridden via query when needed. */
 export const maxDuration = 60;
 
-function parsePriorityCodes(raw: string | null): string[] {
-    if (!raw) return [];
-    return raw
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-}
-
 /**
  * Time-boxed OUKR computation for current nosology filters.
- * Client calls repeatedly until progress.done (or gives up on stalled generation).
+ * Thin legacy adapter over the shared /analytics/chunk pipeline.
  */
 export async function GET(request: Request) {
     if (!isExcelDataSource()) {
@@ -38,30 +38,49 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const filter = {
-        branch: searchParams.get("branch"),
-        specialty: searchParams.get("specialty"),
-        type: searchParams.get("type"),
-        doctor: searchParams.get("doctor"),
-        dateFrom: searchParams.get("dateFrom") ?? searchParams.get("from"),
-        dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
-    };
-
-    const priorityMkbCodes = parsePriorityCodes(searchParams.get("priority"));
-    const budgetMs = Number(searchParams.get("budgetMs") ?? 2800);
-    const maxKrFetches = Number(searchParams.get("maxKrFetches") ?? 24);
-    const maxContributions = Number(searchParams.get("maxContributions") ?? 1200);
+    const params = analyticsChunkParamsFromSearchParams(searchParams);
 
     try {
-        const result = await processOukrChunk({
+        const chunk = await runAnalyticsChunkRequest({
             source,
-            filter,
-            priorityMkbCodes,
-            budgetMs: Number.isFinite(budgetMs) ? budgetMs : 2800,
-            maxKrFetches: Number.isFinite(maxKrFetches) ? maxKrFetches : 24,
-            maxContributions: Number.isFinite(maxContributions) ? maxContributions : 1200,
-            krConcurrency: 6,
+            params: {
+                ...params,
+                groupBy: "nosology",
+                grain: "visit-mkb",
+                metrics: `${METRIC_OUKR},${METRIC_OUKR_ASSIGNABILITY}`,
+            },
         });
+
+        const metrics: OukrNosologyMetric[] = chunk.groups.map((group) => {
+            const status = mapGroupStatus(group.status);
+            return {
+                mkbCode: group.labels.mkbCode || group.key,
+                oukr: toFiniteOrNull(group.metrics[METRIC_OUKR]),
+                oukrStatus: status,
+                oukrCoverage: {
+                    ready: group.coverage.ready,
+                    total: group.coverage.total,
+                    missingKr: group.coverage.missingKr,
+                    error: group.coverage.error,
+                    pending: group.coverage.pending,
+                    fallback: group.coverage.fallback,
+                },
+                assignedOUKRAvg: toFiniteOrNull(group.metrics[METRIC_OUKR_ASSIGNABILITY]),
+            };
+        });
+
+        const result: OukrChunkResult = {
+            metrics,
+            progress: {
+                datasetFingerprint: chunk.progress.datasetFingerprint,
+                krReady: chunk.progress.krReady,
+                krTotal: chunk.progress.krTotal,
+                contributionsReady: chunk.progress.unitsReady,
+                contributionsTotal: chunk.progress.unitsTotal,
+                done: chunk.progress.done,
+                budgetExhausted: chunk.progress.budgetExhausted,
+            },
+        };
 
         return NextResponse.json(result, {
             headers: {
@@ -78,4 +97,22 @@ export async function GET(request: Request) {
             { status: 500, headers: { "Cache-Control": "private, no-store" } }
         );
     }
+}
+
+function mapGroupStatus(status: string): OukrCellStatus {
+    if (
+        status === "ok" ||
+        status === "pending" ||
+        status === "partial" ||
+        status === "missing-kr" ||
+        status === "error"
+    ) {
+        return status;
+    }
+    if (status === "empty") return "missing-kr";
+    return "pending";
+}
+
+function toFiniteOrNull(value: number | null | undefined): number | null {
+    return value != null && Number.isFinite(value) ? value : null;
 }

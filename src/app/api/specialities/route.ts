@@ -13,6 +13,8 @@ function mapExcelSpecialty(item: ExcelSpecialtyListItem): Specialty {
         appointments: item.appointments,
         noServices: null,
         requiredKR: null,
+        oukrStatus: "pending",
+        oukrCoverage: null,
         assignedOUKRAvg: null,
         servicesCompletedPercent: null,
         deviationOUKRPercent: null,

@@ -326,6 +326,10 @@ export const dataGateway = {
         return requestJson<Nosology[]>(url);
     },
 
+    /**
+     * Compatibility helper for the legacy nosology OUKR chunk API.
+     * Analytical pages use pollOukrEnrichment → /api/analytics/chunk instead.
+     */
     getNosologiesOukr(url = "/api/nosologies/oukr") {
         return requestJson<{
             metrics: Array<{

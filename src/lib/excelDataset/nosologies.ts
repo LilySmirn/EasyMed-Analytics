@@ -1,12 +1,10 @@
-import { getExcelDataset } from "@/lib/excelDataset/cache";
-import { toLocalDayTime } from "@/lib/excelDataset/format";
 import {
-    formatEmployeeLabel,
-    matchesSpecialty,
-    matchesVisitType,
-    parseListParam,
     resolveOrganizationKeysFromBranch,
-} from "@/lib/excelDataset/filterUtils";
+    selectAnalyticalVisits,
+} from "@/lib/analytics/filters";
+import { getExcelDataset } from "@/lib/excelDataset/cache";
+import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
+import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     ORGANIZATION_META,
     type ExcelVisit,
@@ -68,28 +66,6 @@ type CodeAgg = {
     nameCounts: Map<string, number>;
 };
 
-function filterVisitsForQuery(visits: ExcelVisit[], query: NosologiesQuery): ExcelVisit[] {
-    const from = query.dateFrom || query.from;
-    const to = query.dateTo || query.to;
-    const fromTime = toLocalDayTime(from);
-    const toTime = toLocalDayTime(to);
-
-    return visits.filter((visit) => {
-        if (!matchesVisitType(visit.type, query.type)) {
-            return false;
-        }
-
-        if (fromTime !== undefined || toTime !== undefined) {
-            const visitTime = toLocalDayTime(visit.dateIso);
-            if (visitTime === undefined) return false;
-            if (fromTime !== undefined && visitTime < fromTime) return false;
-            if (toTime !== undefined && visitTime > toTime) return false;
-        }
-
-        return true;
-    });
-}
-
 function chooseMostFrequentName(nameCounts: Map<string, number>): string {
     let bestName = "";
     let bestCount = -1;
@@ -132,26 +108,8 @@ function collectFilteredVisits(
     query: NosologiesQuery,
     dataset: Awaited<ReturnType<typeof getExcelDataset>>
 ): ExcelVisit[] {
-    const organizationKeys = resolveOrganizationKeysFromBranch(query.branch);
-    const doctorIds = new Set(parseListParam(query.doctor));
-
-    let visits = dataset.organizations.flatMap((org) => org.visits);
-
-    if (organizationKeys) {
-        const allowed = new Set(organizationKeys);
-        visits = visits.filter((visit) => allowed.has(visit.organizationKey));
-    }
-
-    if (doctorIds.size > 0) {
-        visits = visits.filter((visit) => doctorIds.has(visit.employeeId));
-    }
-
-    visits = filterVisitsForQuery(visits, query);
-
-    return visits.filter((visit) => {
-        const employee = dataset.employeesById.get(visit.employeeId);
-        return matchesSpecialty(employee?.position, query.specialty);
-    });
+    const filterable = mapExcelVisitsToFilterable(dataset);
+    return selectAnalyticalVisits(filterable, query).visits;
 }
 
 function uniqueCodesForVisit(rows: ExcelVisitMkb[]): string[] {
@@ -258,14 +216,13 @@ export async function queryExcelNosologyDoctors(
     if (!code) return [];
 
     const dataset = await getExcelDataset();
-    const visits = collectFilteredVisits(query, dataset);
+    const visits = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), {
+        ...query,
+        nosology: code,
+    }).visits;
     const countsByEmployee = new Map<string, number>();
 
     for (const visit of visits) {
-        const mkbRows = dataset.visitMkbByVisitId.get(visit.id) ?? [];
-        const hasCode = mkbRows.some((row) => row.codeMkb.trim() === code);
-        if (!hasCode) continue;
-
         countsByEmployee.set(
             visit.employeeId,
             (countsByEmployee.get(visit.employeeId) ?? 0) + 1

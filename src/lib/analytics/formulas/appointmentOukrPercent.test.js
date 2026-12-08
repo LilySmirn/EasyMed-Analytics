@@ -25,4 +25,7 @@ test("formats display percent without trailing zeros", () => {
     assert.equal(formatDisplayPercent(0), "0%");
     assert.equal(formatDisplayPercent(100), "100%");
     assert.equal(formatDisplayPercent(56.2500001), "56,25%");
+    assert.equal(formatDisplayPercent(1.7937), "1,79%");
+    assert.equal(formatDisplayPercent(5.7209), "5,72%");
+    assert.equal(formatDisplayPercent(50), "50%");
 });

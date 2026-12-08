@@ -1,16 +1,9 @@
+import { selectAnalyticalVisits } from "@/lib/analytics/filters";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
-import { toLocalDayTime } from "@/lib/excelDataset/format";
-import {
-    formatEmployeeLabel,
-    matchesSpecialty,
-    matchesVisitType,
-    parseListParam,
-    resolveOrganizationKeysFromBranch,
-} from "@/lib/excelDataset/filterUtils";
+import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
+import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     ORGANIZATION_META,
-    type ExcelEmployee,
-    type ExcelVisit,
     type OrganizationKey,
 } from "@/lib/excelDataset/types";
 
@@ -48,72 +41,45 @@ export type EmployeesQuery = {
     to?: string | null;
 };
 
-function filterVisitsForQuery(visits: ExcelVisit[], query: EmployeesQuery): ExcelVisit[] {
-    const from = query.dateFrom || query.from;
-    const to = query.dateTo || query.to;
-    const fromTime = toLocalDayTime(from);
-    const toTime = toLocalDayTime(to);
-
-    return visits.filter((visit) => {
-        if (!matchesVisitType(visit.type, query.type)) {
-            return false;
-        }
-
-        if (fromTime !== undefined || toTime !== undefined) {
-            const visitTime = toLocalDayTime(visit.dateIso);
-            if (visitTime === undefined) return false;
-            if (fromTime !== undefined && visitTime < fromTime) return false;
-            if (toTime !== undefined && visitTime > toTime) return false;
-        }
-
-        return true;
-    });
-}
-
 /**
  * Doctor catalog / analytics for excel mode.
  * Uses the analytical dataset (visits with non-empty ICD only).
  * Date range is applied only when dateFrom/dateTo are provided.
+ * Visit membership comes from the shared analytics/filters selector.
  */
 export async function queryExcelEmployees(
     query: EmployeesQuery = {}
 ): Promise<ExcelEmployeeListItem[]> {
     const dataset = await getExcelDataset();
-    const organizationKeys = resolveOrganizationKeysFromBranch(query.branch);
-    const doctorIds = new Set(parseListParam(query.doctor));
+    const selected = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), query).visits;
 
-    let employees: ExcelEmployee[] = dataset.organizations.flatMap((org) => org.employees);
+    const byEmployee = new Map<
+        string,
+        { visitCount: number; primaryCount: number; repeatedCount: number }
+    >();
 
-    if (organizationKeys) {
-        const allowed = new Set(organizationKeys);
-        employees = employees.filter((employee) => allowed.has(employee.organizationKey));
+    for (const visit of selected) {
+        const employeeId = visit.employeeId;
+        if (!employeeId) continue;
+        const bucket = byEmployee.get(employeeId) ?? {
+            visitCount: 0,
+            primaryCount: 0,
+            repeatedCount: 0,
+        };
+        bucket.visitCount += 1;
+        if (visit.type === "primary") {
+            bucket.primaryCount += 1;
+        } else if (visit.type === "repeated" || visit.type === "repeat") {
+            bucket.repeatedCount += 1;
+        }
+        byEmployee.set(employeeId, bucket);
     }
-
-    if (doctorIds.size > 0) {
-        employees = employees.filter((employee) => doctorIds.has(employee.id));
-    }
-
-    employees = employees.filter((employee) => matchesSpecialty(employee.position, query.specialty));
 
     const result: ExcelEmployeeListItem[] = [];
 
-    for (const employee of employees) {
-        const visits =
-            dataset.organizations
-                .find((org) => org.organizationKey === employee.organizationKey)
-                ?.visits.filter((visit) => visit.employeeId === employee.id) ?? [];
-
-        const typedVisits = filterVisitsForQuery(visits, query);
-
-        // Only employees with at least one ICD-bearing visit (already in analytical dataset).
-        if (typedVisits.length === 0) {
-            continue;
-        }
-
-        const primaryCount = typedVisits.filter((visit) => visit.type === "primary").length;
-        const repeatedCount = typedVisits.filter(
-            (visit) => visit.type === "repeated" || visit.type === "repeat"
-        ).length;
+    Array.from(byEmployee.entries()).forEach(([employeeId, counts]) => {
+        const employee = dataset.employeesById.get(employeeId);
+        if (!employee) return;
 
         result.push({
             id: employee.id,
@@ -123,11 +89,11 @@ export async function queryExcelEmployees(
             organizationId: employee.organizationId,
             organizationKey: employee.organizationKey,
             organizationLabel: ORGANIZATION_META[employee.organizationKey].organizationLabel,
-            visitCount: typedVisits.length,
-            primaryCount,
-            repeatedCount,
+            visitCount: counts.visitCount,
+            primaryCount: counts.primaryCount,
+            repeatedCount: counts.repeatedCount,
         });
-    }
+    });
 
     return result.sort((left, right) => {
         if (right.visitCount !== left.visitCount) {
@@ -151,30 +117,12 @@ export async function queryExcelSpecialties(
     query: EmployeesQuery = {}
 ): Promise<ExcelSpecialtyListItem[]> {
     const dataset = await getExcelDataset();
-    const organizationKeys = resolveOrganizationKeysFromBranch(query.branch);
-    const doctorIds = new Set(parseListParam(query.doctor));
-
-    let visits = dataset.organizations.flatMap((org) => org.visits);
-
-    if (organizationKeys) {
-        const allowed = new Set(organizationKeys);
-        visits = visits.filter((visit) => allowed.has(visit.organizationKey));
-    }
-
-    if (doctorIds.size > 0) {
-        visits = visits.filter((visit) => doctorIds.has(visit.employeeId));
-    }
-
-    visits = filterVisitsForQuery(visits, query);
-
+    const selected = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), query).visits;
     const counts = new Map<string, number>();
 
-    for (const visit of visits) {
-        const employee = dataset.employeesById.get(visit.employeeId);
-        const position = (employee?.position ?? "").trim();
+    for (const visit of selected) {
+        const position = (visit.specialty ?? "").trim();
         if (!position) continue;
-        if (!matchesSpecialty(position, query.specialty)) continue;
-
         counts.set(position, (counts.get(position) ?? 0) + 1);
     }
 

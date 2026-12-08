@@ -11,11 +11,20 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import {
+    AnalyticalMetricValue,
+    type AnalyticalDisplayCoverage,
+    type AnalyticalDisplayStatus,
+} from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
+export type SpecialtyOukrStatus = Exclude<
+    AnalyticalDisplayStatus,
+    null | undefined | "empty"
+>;
 
 export interface Specialty {
     id: string;
@@ -25,6 +34,9 @@ export interface Specialty {
     noServices: number | null;
 
     requiredKR: number | null;
+    /** Lifecycle of connected OUKR cells; omit/undefined in mock mode. */
+    oukrStatus?: SpecialtyOukrStatus | null;
+    oukrCoverage?: AnalyticalDisplayCoverage | null;
     assignedOUKRAvg: number | null;
     servicesCompletedPercent: number | null;
     deviationOUKRPercent: number | null;
@@ -63,13 +75,40 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
         useSortableData<Specialty>(data, "specialtiesSorting");
 
     const formatCellValue = (col: ColumnConfig, spec: Specialty) => {
+        if (col.key === "requiredKR") {
+            return (
+                <AnalyticalMetricValue
+                    value={spec.requiredKR}
+                    status={spec.oukrStatus}
+                    coverage={spec.oukrCoverage}
+                    kind="count"
+                />
+            );
+        }
+
+        if (col.key === "assignedOUKRAvg") {
+            return (
+                <AnalyticalMetricValue
+                    value={spec.assignedOUKRAvg}
+                    status={spec.oukrStatus}
+                    coverage={spec.oukrCoverage}
+                    kind="percent"
+                />
+            );
+        }
+
         const value = spec[col.key];
 
         if (value == null || value === "") {
             return <MissingDataValue />;
         }
 
+        if (typeof value === "object") {
+            return <MissingDataValue />;
+        }
+
         if (PERCENT_KEYS.has(col.key) && typeof value === "number") {
+            // assignedOUKRAvg is handled above; keep legacy formatting for other percents.
             return `${value}%`;
         }
 

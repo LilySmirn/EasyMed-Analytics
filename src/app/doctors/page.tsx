@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DoctorsTable, Doctor } from "@/components/DoctorsTable/DoctorsTable";
 import { useFilters } from "@/context/FiltersContext";
 import { applyFilters, FilterValue } from "@/utils/applyFilters";
@@ -8,11 +8,49 @@ import { BackButton } from "@/components/BackButton";
 import { dataGateway } from "@/lib/dataGateway";
 import { useInlineDrawer } from "@/context/InlineDrawerContext";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
+import {
+    pollOukrEnrichment,
+    readOukrFields,
+} from "@/lib/analytics/client/oukrEnrichment";
+import type { AnalyticalGroupRow } from "@/lib/analytics/service/types";
+import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+
+function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[] {
+    if (groups.length === 0) return rows;
+    const byDoctor = new Map<string, AnalyticalGroupRow>();
+    for (const group of groups) {
+        const id = group.labels.doctorId || group.key;
+        if (!id) continue;
+        byDoctor.set(id, group);
+    }
+
+    return rows.map((row) => {
+        const group = byDoctor.get(row.id);
+        if (!group) return row;
+        const fields = readOukrFields(group);
+        const status = normalizeAnalyticalDisplayStatus(fields.status);
+        if (status === "pending" && fields.oukr == null && fields.assignability == null) {
+            return {
+                ...row,
+                oukrStatus: "pending",
+                oukrCoverage: fields.coverage,
+            };
+        }
+        return {
+            ...row,
+            requiredKR: fields.oukr,
+            assignedOUKRAvg: fields.assignability,
+            oukrStatus: status ?? "pending",
+            oukrCoverage: fields.coverage,
+        };
+    });
+}
 
 export default function DoctorsPage() {
     const [doctors, setDoctors] = useState<Doctor[]>([]);
     const [loading, setLoading] = useState(true);
     const [dataSource] = useState<"mock" | "excel">(() => dataGateway.getClientDataSource());
+    const requestIdRef = useRef(0);
 
     const { filters, dateRange, filtersReady } = useFilters();
     const { setItems, setCurrentId } = useInlineDrawer();
@@ -21,6 +59,7 @@ export default function DoctorsPage() {
         if (!filtersReady) return;
 
         let cancelled = false;
+        const requestId = ++requestIdRef.current;
 
         async function loadDoctors() {
             setLoading(true);
@@ -30,16 +69,30 @@ export default function DoctorsPage() {
             try {
                 const data = await dataGateway.getDoctors(url);
 
-                if (cancelled) return;
+                if (cancelled || requestId !== requestIdRef.current) return;
 
                 setDoctors(data);
+                setLoading(false);
+
+                if (dataSource !== "excel" || data.length === 0) return;
+
+                await pollOukrEnrichment({
+                    filters,
+                    dateRange,
+                    groupBy: "doctor",
+                    grain: "visit",
+                    responseKeys: data.map((row) => row.id),
+                    onChunk: (payload) => {
+                        if (cancelled || requestId !== requestIdRef.current) return;
+                        setDoctors((prev) => mergeDoctorOukr(prev, payload.groups));
+                    },
+                    shouldCancel: () =>
+                        cancelled || requestId !== requestIdRef.current,
+                });
             } catch (error) {
-                if (!cancelled) {
+                if (!cancelled && requestId === requestIdRef.current) {
                     console.error("[DoctorsPage] Не удалось загрузить докторов", error);
                     setDoctors([]);
-                }
-            } finally {
-                if (!cancelled) {
                     setLoading(false);
                 }
             }
@@ -50,7 +103,7 @@ export default function DoctorsPage() {
         return () => {
             cancelled = true;
         };
-    }, [filters, dateRange, filtersReady]);
+    }, [dataSource, filters, dateRange, filtersReady]);
 
     useEffect(() => {
         setItems([]);

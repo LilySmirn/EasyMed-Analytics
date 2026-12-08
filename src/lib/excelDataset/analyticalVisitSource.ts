@@ -1,11 +1,6 @@
 import { getExcelDataset } from "@/lib/excelDataset/cache";
-import { formatMoney, toLocalDayTime } from "@/lib/excelDataset/format";
-import {
-    matchesSpecialty,
-    matchesVisitType,
-    parseListParam,
-    resolveOrganizationKeysFromBranch,
-} from "@/lib/excelDataset/filterUtils";
+import { formatMoney } from "@/lib/excelDataset/format";
+import { selectAnalyticalVisits } from "@/lib/analytics/filters";
 import type {
     AnalyticalNosologyFilter,
     AnalyticalService,
@@ -79,8 +74,10 @@ function uniqueMkbCodes(codes: string[]): string[] {
     const result: string[] = [];
     for (const raw of codes) {
         const code = raw.trim();
-        if (!code || seen.has(code)) continue;
-        seen.add(code);
+        if (!code) continue;
+        const normalized = code.toUpperCase();
+        if (seen.has(normalized)) continue;
+        seen.add(normalized);
         result.push(code);
     }
     return result;
@@ -128,53 +125,9 @@ async function loadAllAnalyticalVisits(): Promise<{
     return payload;
 }
 
-function applyAnalyticalFilters(
-    visits: AnalyticalVisit[],
-    filter: AnalyticalNosologyFilter
-): AnalyticalVisit[] {
-    const organizationKeys = resolveOrganizationKeysFromBranch(filter.branch);
-    const doctorIds = new Set(parseListParam(filter.doctor));
-    const from = filter.dateFrom || filter.from;
-    const to = filter.dateTo || filter.to;
-    const fromTime = toLocalDayTime(from);
-    const toTime = toLocalDayTime(to);
-
-    return visits.filter((visit) => {
-        if (organizationKeys) {
-            const allowed = new Set<string>(organizationKeys);
-            if (!visit.organizationKey || !allowed.has(visit.organizationKey)) {
-                return false;
-            }
-        }
-
-        if (doctorIds.size > 0) {
-            if (!visit.employeeId || !doctorIds.has(visit.employeeId)) {
-                return false;
-            }
-        }
-
-        if (!matchesVisitType(visit.visitType ?? "", filter.type)) {
-            return false;
-        }
-
-        if (fromTime !== undefined || toTime !== undefined) {
-            const visitTime = toLocalDayTime(visit.dateIso);
-            if (visitTime === undefined) return false;
-            if (fromTime !== undefined && visitTime < fromTime) return false;
-            if (toTime !== undefined && visitTime > toTime) return false;
-        }
-
-        if (!matchesSpecialty(visit.specialty, filter.specialty)) {
-            return false;
-        }
-
-        return true;
-    });
-}
-
 /**
  * Excel-backed AnalyticalVisitSource.
- * Keeps OUKR / analytics engines free of Excel sheet details.
+ * Selection uses the shared analytics/filters module — not page-specific logic.
  */
 export function createExcelAnalyticalVisitSource(): AnalyticalVisitSource {
     return {
@@ -185,7 +138,7 @@ export function createExcelAnalyticalVisitSource(): AnalyticalVisitSource {
 
         async getVisits(filter: AnalyticalNosologyFilter = {}) {
             const { visits } = await loadAllAnalyticalVisits();
-            return applyAnalyticalFilters(visits, filter);
+            return selectAnalyticalVisits(visits, filter).visits;
         },
     };
 }

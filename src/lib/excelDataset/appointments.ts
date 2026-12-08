@@ -1,11 +1,10 @@
+import {
+    combineAnalyticalFilter,
+    selectAnalyticalVisits,
+} from "@/lib/analytics/filters";
 import { formatMoney, toLocalDayTime } from "@/lib/excelDataset/format";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
-import {
-    matchesSpecialty,
-    matchesVisitType,
-    parseListParam,
-    resolveOrganizationKeysFromBranch,
-} from "@/lib/excelDataset/filterUtils";
+import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     MISSING_DATA_HINT,
     MISSING_DATA_LABEL,
@@ -20,6 +19,8 @@ export type ExcelAppointmentListItem = {
     number: string;
     diagnosisType: Array<{ mkbCode: string; cr_id: string }>;
     requiredServices: number | null;
+    oukrStatus: "pending";
+    oukrCoverage: null;
     assignedRequired: number | null;
     assignedTotal: number | null;
     assignmentPercent: number | null;
@@ -92,14 +93,6 @@ export type AppointmentsQueryResult = {
     pageSize: number;
 };
 
-/** Merge TopFilters `doctor` and page/API `doctorId` into one org-scoped allowlist. */
-function resolveDoctorIds(
-    doctorId: string | null | undefined,
-    doctor?: string | null | undefined
-): string[] {
-    return Array.from(new Set([...parseListParam(doctorId), ...parseListParam(doctor)]));
-}
-
 function compareVisits(
     left: ExcelVisit,
     right: ExcelVisit,
@@ -141,6 +134,8 @@ function mapVisitToAppointment(
             cr_id: `cr-${mkbCode}`,
         })),
         requiredServices: null,
+        oukrStatus: "pending",
+        oukrCoverage: null,
         assignedRequired: null,
         assignedTotal: null,
         assignmentPercent: null,
@@ -163,13 +158,6 @@ export async function queryExcelAppointments(
 ): Promise<AppointmentsQueryResult> {
     const dataset = await getExcelDataset();
 
-    const from = query.dateFrom || query.from;
-    const to = query.dateTo || query.to;
-    const fromTime = toLocalDayTime(from);
-    const toTime = toLocalDayTime(to);
-    const doctorIds = new Set(resolveDoctorIds(query.doctorId, query.doctor));
-    const organizationKeys = resolveOrganizationKeysFromBranch(query.branch);
-    const nosologyCode = (query.nosology ?? "").trim();
     const sort = (query.sort || "date").toLowerCase();
     const order = (query.order || "desc").toLowerCase() === "asc" ? "asc" : "desc";
 
@@ -179,45 +167,28 @@ export async function queryExcelAppointments(
         ? Number.POSITIVE_INFINITY
         : Math.min(200, Math.max(1, Number(query.pageSize) || 50));
 
-    let visits = dataset.organizations.flatMap((org) => org.visits);
-
-    if (organizationKeys) {
-        const allowed = new Set(organizationKeys);
-        visits = visits.filter((visit) => allowed.has(visit.organizationKey));
-    }
-
-    if (doctorIds.size > 0) {
-        visits = visits.filter((visit) => doctorIds.has(visit.employeeId));
-    }
-
-    visits = visits.filter((visit) => {
-        if (!matchesVisitType(visit.type, query.type)) {
-            return false;
+    // Selection first (shared pipeline); sorting / pagination stay outside.
+    // doctorId / specialty / nosology from URL are page context (intersect / override),
+    // not a union with TopFilters doctor allowlist.
+    const filter = combineAnalyticalFilter(
+        {
+            branch: query.branch,
+            specialty: query.specialty,
+            type: query.type,
+            doctor: query.doctor,
+            dateFrom: query.dateFrom ?? query.from,
+            dateTo: query.dateTo ?? query.to,
+            nosology: query.nosology,
+            mkb: query.nosology,
+        },
+        {
+            doctorId: query.doctorId,
+            nosologyCode: query.nosology,
         }
-
-        if (fromTime !== undefined || toTime !== undefined) {
-            const visitTime = toLocalDayTime(visit.dateIso);
-            if (visitTime === undefined) return false;
-            if (fromTime !== undefined && visitTime < fromTime) return false;
-            if (toTime !== undefined && visitTime > toTime) return false;
-        }
-
-        const employee = dataset.employeesById.get(visit.employeeId);
-        if (!matchesSpecialty(employee?.position, query.specialty)) {
-            return false;
-        }
-
-        if (nosologyCode) {
-            const mkbRows = dataset.visitMkbByVisitId.get(visit.id) ?? [];
-            const hasCode = mkbRows.some((row) => row.codeMkb.trim() === nosologyCode);
-            if (!hasCode) {
-                return false;
-            }
-        }
-
-        return true;
-    });
-
+    );
+    const visits = [
+        ...selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), filter).visits,
+    ];
     visits.sort((left, right) => compareVisits(left, right, sort, order));
 
     const total = visits.length;

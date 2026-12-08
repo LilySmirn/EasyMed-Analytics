@@ -11,34 +11,38 @@ import { useInlineDrawer } from "@/context/InlineDrawerContext";
 import { useFilters } from "@/context/FiltersContext";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { dataGateway } from "@/lib/dataGateway";
+import {
+    pollOukrEnrichment,
+    readOukrFields,
+} from "@/lib/analytics/client/oukrEnrichment";
+import type { AnalyticalGroupRow } from "@/lib/analytics/service/types";
+import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
 
-const OUKR_MAX_ROUNDS = 60;
-const OUKR_MAX_STALL_ROUNDS = 4;
-const OUKR_MAX_FINGERPRINT_RESETS = 6;
+function mapGroupStatus(status: AnalyticalGroupRow["status"]): NosologyOukrStatus {
+    return normalizeAnalyticalDisplayStatus(status) ?? "pending";
+}
 
-function mergeOukrMetrics(
-    rows: Nosology[],
-    metrics: Array<{
-        mkbCode: string;
-        oukr: number | null;
-        oukrStatus: NosologyOukrStatus;
-        oukrCoverage: NonNullable<Nosology["oukrCoverage"]>;
-        assignedOUKRAvg: number | null;
-    }>
-): Nosology[] {
-    if (metrics.length === 0) return rows;
+function mergeOukrMetrics(rows: Nosology[], groups: AnalyticalGroupRow[]): Nosology[] {
+    if (groups.length === 0) return rows;
 
-    const byCode = new Map(metrics.map((metric) => [metric.mkbCode, metric]));
+    const byCode = new Map<string, AnalyticalGroupRow>();
+    for (const group of groups) {
+        const code = (group.labels.mkbCode || group.key || "").trim();
+        if (!code) continue;
+        byCode.set(code, group);
+        byCode.set(code.toUpperCase(), group);
+    }
 
     return rows.map((row) => {
-        const metric = byCode.get(row.id) ?? byCode.get(row.id.trim()) ?? null;
-        if (!metric) return row;
+        const group = byCode.get(row.id) ?? byCode.get(row.id.trim()) ?? null;
+        if (!group) return row;
+        const fields = readOukrFields(group);
         return {
             ...row,
-            oukr: metric.oukr,
-            oukrStatus: metric.oukrStatus,
-            oukrCoverage: metric.oukrCoverage,
-            assignedOUKRAvg: metric.assignedOUKRAvg,
+            oukr: fields.oukr,
+            oukrStatus: mapGroupStatus(fields.status),
+            oukrCoverage: fields.coverage,
+            assignedOUKRAvg: fields.assignability,
         };
     });
 }
@@ -83,71 +87,28 @@ export default function NosologiesPage() {
                 const needsOukr = data.some((row) => row.oukrStatus === "pending");
                 if (!needsOukr) return;
 
-                const priority = data
-                    .slice(0, 40)
-                    .map((row) => row.id)
-                    .join(",");
+                const priority = data.slice(0, 40).map((row) => row.id);
 
-                let fingerprint: string | null = null;
-                let fingerprintResets = 0;
-                let stallRounds = 0;
-                let lastReady = -1;
-
-                for (let round = 0; round < OUKR_MAX_ROUNDS; round += 1) {
-                    if (cancelled || requestId !== requestIdRef.current) return;
-
-                    try {
-                        const url = buildUrlWithTopFilters("/api/nosologies/oukr", filters, {
-                            dateRange,
-                            extraParams: { priority },
-                        });
-                        const payload = await dataGateway.getNosologiesOukr(url);
+                await pollOukrEnrichment({
+                    filters,
+                    dateRange,
+                    groupBy: "nosology",
+                    grain: "visit-mkb",
+                    priority,
+                    onChunk: (payload) => {
                         if (cancelled || requestId !== requestIdRef.current) return;
-
-                        setNosologies((prev) => mergeOukrMetrics(prev, payload.metrics));
-
-                        if (payload.progress.done) {
-                            return;
-                        }
-
-                        if (
-                            fingerprint != null &&
-                            payload.progress.datasetFingerprint !== fingerprint
-                        ) {
-                            fingerprintResets += 1;
-                            stallRounds = 0;
-                            lastReady = -1;
-                            if (fingerprintResets > OUKR_MAX_FINGERPRINT_RESETS) {
-                                setNosologies((prev) => finalizeUnresolvedOukr(prev));
-                                return;
-                            }
-                        }
-                        fingerprint = payload.progress.datasetFingerprint;
-
-                        const ready = payload.progress.contributionsReady;
-                        if (ready > lastReady) {
-                            stallRounds = 0;
-                        } else {
-                            // No new contributions — including cold-cache loss with zero work.
-                            stallRounds += 1;
-                        }
-                        lastReady = ready;
-
-                        if (stallRounds >= OUKR_MAX_STALL_ROUNDS) {
-                            setNosologies((prev) => finalizeUnresolvedOukr(prev));
-                            return;
-                        }
-                    } catch (error) {
-                        console.error("[NosologiesPage] Failed to load OUKR chunk", error);
-                        stallRounds += 1;
-                        if (stallRounds >= OUKR_MAX_STALL_ROUNDS) {
-                            setNosologies((prev) => finalizeUnresolvedOukr(prev));
-                            return;
-                        }
-                    }
-                }
-
-                setNosologies((prev) => finalizeUnresolvedOukr(prev));
+                        setNosologies((prev) => mergeOukrMetrics(prev, payload.groups));
+                    },
+                    onGiveUp: () => {
+                        if (cancelled || requestId !== requestIdRef.current) return;
+                        setNosologies((prev) => finalizeUnresolvedOukr(prev));
+                    },
+                    shouldCancel: () =>
+                        cancelled || requestId !== requestIdRef.current,
+                    maxRounds: 60,
+                    maxStallRounds: 4,
+                    maxFingerprintResets: 6,
+                });
             } catch (error) {
                 console.error("[NosologiesPage] Failed to load nosologies", error);
                 if (!cancelled && requestId === requestIdRef.current) {

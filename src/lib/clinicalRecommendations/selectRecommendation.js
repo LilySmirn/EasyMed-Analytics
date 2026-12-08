@@ -26,6 +26,7 @@ export function scoreCandidate(candidate, visitServices) {
         matchRatio,
         matchedMeasureIds: match.matchedMeasureIds,
         matchedVisitServiceIds: match.matchedVisitServiceIds,
+        pairs: match.pairs ?? [],
     };
 }
 

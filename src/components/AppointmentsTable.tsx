@@ -12,10 +12,19 @@ import {
     TableRoot,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import {
+    AnalyticalMetricValue,
+    type AnalyticalDisplayCoverage,
+    type AnalyticalDisplayStatus,
+} from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
 import { useSearchParams } from "next/navigation";
 import { SortableHeader } from "@/components/SortableHeader";
 import type { SortConfig } from "@/components/useSortableData";
+export type AppointmentOukrStatus = Exclude<
+    AnalyticalDisplayStatus,
+    null | undefined | "empty"
+>;
 
 export interface Appointment {
     id: string;
@@ -27,6 +36,9 @@ export interface Appointment {
         cr_id: string;
     }>;
     requiredServices: number | null;
+    /** Lifecycle of connected OUKR cells; omit/undefined in mock mode. */
+    oukrStatus?: AppointmentOukrStatus | null;
+    oukrCoverage?: AnalyticalDisplayCoverage | null;
     assignedRequired: number | null;
     assignedTotal: number | null;
     assignmentPercent: number | null;
@@ -49,7 +61,7 @@ interface AppointmentsTableProps {
     onSortChange?: (key: string) => void;
 }
 
-function PercentCell({ value }: { value: number | null }) {
+function CompletionPercentCell({ value }: { value: number | null }) {
     if (value == null) {
         return <MissingDataValue className="text-center" />;
     }
@@ -140,19 +152,44 @@ export function AppointmentsTable({
                                         <MissingDataValue value={a.diagnosisType?.[0]?.mkbCode} />
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <MissingDataValue value={a.requiredServices} />
+                                        <AnalyticalMetricValue
+                                            value={a.requiredServices}
+                                            status={a.oukrStatus}
+                                            coverage={a.oukrCoverage}
+                                            kind="count"
+                                            className="text-center"
+                                        />
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <MissingDataValue value={a.assignedRequired} />
+                                        <AnalyticalMetricValue
+                                            value={a.assignedRequired}
+                                            status={a.oukrStatus}
+                                            coverage={a.oukrCoverage}
+                                            kind="count"
+                                            pendingLabel="Расчёт назначенных ОУКР…"
+                                            className="text-center"
+                                        />
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <MissingDataValue value={a.assignedTotal} />
                                     </TableCell>
-                                    <TableCell className="text-center">
-                                        <PercentCell value={a.assignmentPercent} />
+                                    <TableCell
+                                        className={`text-center ${
+                                            a.assignmentPercent != null
+                                                ? getPercentColor(a.assignmentPercent)
+                                                : ""
+                                        }`}
+                                    >
+                                        <AnalyticalMetricValue
+                                            value={a.assignmentPercent}
+                                            status={a.oukrStatus}
+                                            coverage={a.oukrCoverage}
+                                            kind="percent"
+                                            className="text-center"
+                                        />
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <PercentCell value={a.completionPercent} />
+                                        <CompletionPercentCell value={a.completionPercent} />
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <MissingDataValue value={a.revenue} />

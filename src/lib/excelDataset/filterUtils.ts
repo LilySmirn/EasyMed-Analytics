@@ -1,86 +1,45 @@
+import {
+    matchesSpecialty as matchSpecialtyPrimitive,
+    matchesVisitType as matchVisitTypePrimitive,
+    parseListParam as parseListParamPrimitive,
+    resolveOrganizationKeysFromBranch as resolveOrganizationKeysPrimitive,
+} from "@/lib/analytics/filters";
 import { ORGANIZATION_META, type OrganizationKey } from "@/lib/excelDataset/types";
 
+/** @deprecated Prefer importing from `@/lib/analytics/filters` — kept for existing call sites. */
 export function parseListParam(value: string | null | undefined): string[] {
-    if (!value) return [];
-    return value
-        .split(",")
-        .map((item) => item.trim())
-        .filter((item) => item && item !== "all");
+    return parseListParamPrimitive(value);
 }
 
+/** @deprecated Prefer importing from `@/lib/analytics/filters`. */
 export function resolveOrganizationKeysFromBranch(
     branch: string | null | undefined
 ): OrganizationKey[] | null {
-    const values = parseListParam(branch);
-    if (values.length === 0) return null;
-
-    const keys: OrganizationKey[] = [];
-
-    for (const value of values) {
-        const normalized = value.toLowerCase();
-        if (
-            value === ORGANIZATION_META.organization1.branchValue ||
-            value === ORGANIZATION_META.organization1.organizationLabel ||
-            normalized === "organization1" ||
-            normalized === "org1" ||
-            normalized === "филиал 1" ||
-            normalized === "организация 1"
-        ) {
-            keys.push("organization1");
-            continue;
-        }
-
-        if (
-            value === ORGANIZATION_META.organization2.branchValue ||
-            value === ORGANIZATION_META.organization2.organizationLabel ||
-            normalized === "organization2" ||
-            normalized === "org2" ||
-            normalized === "филиал 2" ||
-            normalized === "организация 2"
-        ) {
-            keys.push("organization2");
-        }
-    }
-
-    return keys.length > 0 ? Array.from(new Set(keys)) : null;
+    const keys = resolveOrganizationKeysPrimitive(branch);
+    return keys as OrganizationKey[] | null;
 }
 
+/** @deprecated Prefer importing from `@/lib/analytics/filters`. */
 export function matchesVisitType(
     visitType: string,
     filterType: string | null | undefined
 ): boolean {
-    const values = parseListParam(filterType);
-    if (values.length === 0) return true;
-
-    return values.some((value) => {
-        if (value === "first" || value === "primary") {
-            return visitType === "primary";
-        }
-        if (value === "second" || value === "repeated" || value === "repeat") {
-            return visitType === "repeated" || visitType === "repeat";
-        }
-        return visitType === value;
-    });
+    return matchVisitTypePrimitive(visitType, filterType);
 }
 
+/** @deprecated Prefer importing from `@/lib/analytics/filters`. */
 export function matchesSpecialty(
     position: string | null | undefined,
     specialty: string | null | undefined
 ): boolean {
-    const values = parseListParam(specialty);
-    if (values.length === 0) return true;
-
-    const normalizedPosition = (position ?? "").trim().toLowerCase();
-    return values.some((value) => {
-        const normalizedValue = value.trim().toLowerCase();
-        return (
-            normalizedPosition === normalizedValue ||
-            normalizedPosition.includes(normalizedValue)
-        );
-    });
+    return matchSpecialtyPrimitive(position, specialty);
 }
 
 export function formatEmployeeLabel(position: string, sourceId: string): string {
     const safePosition = position.trim() || "Сотрудник";
     return `${safePosition} (ID ${sourceId})`;
+}
+
+export function getOrganizationLabel(organizationKey: OrganizationKey): string {
+    return ORGANIZATION_META[organizationKey].organizationLabel;
 }

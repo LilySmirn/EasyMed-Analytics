@@ -4,6 +4,8 @@ import { MISSING_DATA_HINT, MISSING_DATA_LABEL } from "@/lib/excelDataset/types"
 import { formatMoney } from "@/lib/excelDataset/format";
 import type { HomeLflMetric } from "@/lib/dataGateway";
 import { formatLflPercentLabel, roundLflPercent } from "@/utils/formatLflPercent";
+import { formatAnalyticalMetricDisplay } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+import type { AnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
 
 function formatCount(value: number): string {
     return Math.round(value)
@@ -152,6 +154,8 @@ export function buildExcelMetricCardData(
     options: {
         available: boolean;
         factValue?: number | null;
+        /** Progressive status for connected OUKR card only. */
+        factStatus?: AnalyticalDisplayStatus;
         description?: string;
         lfl?: HomeLflMetric;
     }
@@ -195,6 +199,16 @@ export function buildExcelMetricCardData(
         case "Выручка":
             factDisplay = formatMoney(factValue ?? 0) ?? MISSING_DATA_LABEL;
             break;
+        case "Соблюдение ОУКР": {
+            const status = options.factStatus ?? (factValue == null ? "pending" : "ok");
+            factDisplay = formatAnalyticalMetricDisplay({
+                value: factValue,
+                status,
+                kind: "percent",
+                pendingLabel: "Расчёт соблюдения ОУКР…",
+            }).text;
+            break;
+        }
         default:
             factDisplay =
                 factValue == null || !Number.isFinite(factValue)

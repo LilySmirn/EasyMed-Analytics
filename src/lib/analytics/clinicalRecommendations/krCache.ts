@@ -5,6 +5,8 @@ import {
     readUpstreamCredentials,
     type ServerKrFetchResult,
 } from "@/lib/analytics/clinicalRecommendations/serverFetch";
+import { fingerprintKrRecord } from "@/lib/analytics/service/krFingerprint";
+import { invalidateProcessCachesForMkb } from "@/lib/analytics/service/processCache";
 import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText";
 import type { ClinicalRecommendationCandidate } from "@/lib/clinicalRecommendations/types";
 
@@ -76,8 +78,15 @@ export function writeCachedKr(
     record: CachedKrRecord,
     store: CacheStore = getDefaultAnalyticsCacheStore()
 ) {
+    const code = normalizeMkbCode(record.mkbCode) || record.mkbCode;
+    const previous = store.get<CachedKrRecord>(KR_CACHE_NAMESPACE, code)?.value ?? null;
     const ttlMs = record.status === "error" ? ERROR_TTL_MS : OK_TTL_MS;
-    store.set(KR_CACHE_NAMESPACE, record.mkbCode, record, { ttlMs });
+    store.set(KR_CACHE_NAMESPACE, code, record, { ttlMs });
+
+    // Invalidate derived process results when KR payload identity changes.
+    if (fingerprintKrRecord(previous) !== fingerprintKrRecord(record)) {
+        invalidateProcessCachesForMkb(code, store);
+    }
 }
 
 /**
