@@ -4,7 +4,7 @@
  */
 
 /** Domain processing algorithm (KR selection, matching, dedupe, rollup). */
-export const PROCESS_ALGORITHM_VERSION = "process-v1";
+export const PROCESS_ALGORITHM_VERSION = "process-v2";
 
 /** Registered metric formulas that affect individual / aggregate values. */
 export const FORMULA_VERSION = "formulas-v1";

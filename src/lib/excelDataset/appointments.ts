@@ -5,6 +5,7 @@ import {
 import { formatMoney, toLocalDayTime } from "@/lib/excelDataset/format";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
 import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
+import { mapExcelVisitServiceLine } from "@/lib/excelDataset/mapVisitServices";
 import {
     MISSING_DATA_HINT,
     MISSING_DATA_LABEL,
@@ -236,35 +237,12 @@ function mapVisitServicesToDetails(
 
     return visitServices.map((item, index) => {
         const service = dataset.servicesById.get(item.serviceId);
-        const unitPrice = item.price ?? service?.price ?? null;
-        const linePrice =
-            item.totalPrice != null
-                ? item.totalPrice
-                : unitPrice != null && item.qty != null
-                  ? unitPrice * item.qty
-                  : unitPrice;
-        const originalName = service?.name || "";
-        const normalizedName = service?.normalizedName || "";
-        const newName = service?.newName || "";
-        const displayName =
-            service?.displayName ||
-            newName ||
-            normalizedName ||
-            originalName ||
-            `Услуга ${item.serviceSourceId}`;
-
+        const mapped = mapExcelVisitServiceLine(visitId, item, service, index);
         return {
-            id: `${visitId}-${item.serviceSourceId}-${index}`,
-            serviceId: item.serviceId,
-            code: service?.code || item.serviceSourceId,
-            name: displayName,
-            originalName,
-            normalizedName,
-            newName,
+            ...mapped,
             // visit-service does not confirm assignment or completion status
             assigned: null,
             reasonNotAssigned: MISSING_DATA_LABEL,
-            price: formatMoney(linePrice),
             completed: null,
             isClinicalRecommendation: null,
             isRequiredByClinicalRecommendation: null,

@@ -1,19 +1,19 @@
 import { getExcelDataset } from "@/lib/excelDataset/cache";
-import { formatMoney } from "@/lib/excelDataset/format";
 import { selectAnalyticalVisits } from "@/lib/analytics/filters";
 import type {
     AnalyticalNosologyFilter,
-    AnalyticalService,
     AnalyticalVisit,
     AnalyticalVisitSource,
 } from "@/lib/analytics/types";
 import type { ExcelDataset } from "@/lib/excelDataset/types";
+import {
+    ANALYTICAL_VISITS_KEY,
+    ANALYTICAL_VISITS_NAMESPACE,
+    mapExcelVisitServices,
+} from "@/lib/excelDataset/mapVisitServices";
 import { getOrganizationExcelPath, parseAllowedOrganizations } from "@/lib/excelDataset/paths";
 import { getDefaultAnalyticsCacheStore } from "@/lib/analytics/cache/memoryStore";
 import fs from "fs";
-
-const ANALYTICAL_VISITS_NAMESPACE = "analytical-visits:v1";
-const ANALYTICAL_VISITS_KEY = "all";
 
 function buildExcelFingerprint(dataset: ExcelDataset): string {
     const allowed = parseAllowedOrganizations();
@@ -29,44 +29,6 @@ function buildExcelFingerprint(dataset: ExcelDataset): string {
         })
         .join("|");
     return `excel:${allowed.slice().sort().join(",")}:${filePart}:loadedAt:${dataset.loadedAt}`;
-}
-
-function mapVisitServices(
-    visitId: string,
-    dataset: ExcelDataset
-): AnalyticalService[] {
-    const visitServices = dataset.visitServicesByVisitId.get(visitId) ?? [];
-
-    return visitServices.map((item, index) => {
-        const service = dataset.servicesById.get(item.serviceId);
-        const unitPrice = item.price ?? service?.price ?? null;
-        const linePrice =
-            item.totalPrice != null
-                ? item.totalPrice
-                : unitPrice != null && item.qty != null
-                  ? unitPrice * item.qty
-                  : unitPrice;
-        const originalName = service?.name || "";
-        const normalizedName = service?.normalizedName || "";
-        const newName = service?.newName || "";
-        const displayName =
-            service?.displayName ||
-            newName ||
-            normalizedName ||
-            originalName ||
-            `Услуга ${item.serviceSourceId}`;
-
-        return {
-            id: `${visitId}-${item.serviceSourceId}-${index}`,
-            serviceId: item.serviceId,
-            code: service?.code || item.serviceSourceId,
-            name: displayName,
-            originalName,
-            normalizedName,
-            newName,
-            price: formatMoney(linePrice),
-        };
-    });
 }
 
 function uniqueMkbCodes(codes: string[]): string[] {
@@ -115,7 +77,7 @@ async function loadAllAnalyticalVisits(): Promise<{
             employeeId: visit.employeeId,
             organizationKey: visit.organizationKey,
             mkbCodes,
-            services: mapVisitServices(visit.id, dataset),
+            services: mapExcelVisitServices(visit.id, dataset),
             specialty: employee?.position ?? null,
         });
     }

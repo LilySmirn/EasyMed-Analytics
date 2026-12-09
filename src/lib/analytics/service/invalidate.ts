@@ -10,8 +10,7 @@ import {
     invalidateProcessCachesForVisit,
 } from "@/lib/analytics/service/processCache";
 import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText";
-
-const ANALYTICAL_VISITS_NAMESPACE = "analytical-visits:v1";
+import { ANALYTICAL_VISITS_NAMESPACE } from "@/lib/excelDataset/mapVisitServices";
 
 /**
  * Central invalidation helpers for analytics caches.
