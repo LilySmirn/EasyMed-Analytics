@@ -131,6 +131,11 @@ export type AppointmentTableRow = {
     missingMetricsHint?: string;
     section: ClinicalTableSectionId;
     matchedVisitServiceId: string | null;
+    /**
+     * When this display row shares a factual service with another section,
+     * the price is shown only on the priority section. This names that section.
+     */
+    priceAccountedInSection?: ClinicalTableSectionId | null;
     /** Full source measure variants aggregated into this display row. */
     variants: MeasureVariant[];
     /** Alias of variants (compat with earlier provenance naming). */

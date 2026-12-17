@@ -9,7 +9,9 @@ import {
     TableHead,
     TableRow,
     TableRoot,
+    tableColumnAlignClass,
 } from "@/components/Table";
+import { cx } from "@/lib/utils";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import {
     AnalyticalMetricValue,
@@ -116,12 +118,12 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
     };
 
     return (
-        <TableRoot>
-            <Table>
+        <TableRoot stickyHeader>
+            <Table columns={columns}>
                 <TableHead>
                     <TableRow>
                         {columns.map((col) => (
-                            <TableCell key={col.key}>
+                            <TableCell key={col.key} className={tableColumnAlignClass(col.align)}>
                                 <SortableHeader
                                     label={col.label}
                                     columnKey={col.key}
@@ -158,7 +160,10 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
                                             : undefined;
 
                                     return (
-                                        <TableCell key={col.key} className={colorClass}>
+                                        <TableCell
+                                            key={col.key}
+                                            className={cx(tableColumnAlignClass(col.align), colorClass)}
+                                        >
                                             {col.link ? (
                                                 <Link
                                                     href={{

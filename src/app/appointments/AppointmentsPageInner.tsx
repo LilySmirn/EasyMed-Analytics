@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppointmentsTable, Appointment } from '@/components/AppointmentsTable';
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
 import { useFilters } from "@/context/FiltersContext";
 import { Doctor } from "@/components/DoctorsTable/DoctorsTable";
@@ -426,14 +427,16 @@ export default function AppointmentsPageInner() {
     if (!doctorId) {
         return (
             <div className="px-4 py-6 sm:px-6 lg:px-4">
-                <div className="flex items-center gap-2 mb-6">
-                    <BackButton />
-                    <h1 className="text-2xl font-bold">
-                        {specialtyName
-                            ? `Врачи специальности ${specialtyName}`
-                            : "Приёмы"}
-                    </h1>
-                </div>
+                <StickyPageHeader>
+                    <div className="flex items-center gap-2">
+                        <BackButton />
+                        <h1 className="text-2xl font-bold">
+                            {specialtyName
+                                ? `Врачи специальности ${specialtyName}`
+                                : "Приёмы"}
+                        </h1>
+                    </div>
+                </StickyPageHeader>
                 <p className="text-sm text-gray-600">Выберите врача из списка</p>
             </div>
         );
@@ -445,12 +448,14 @@ export default function AppointmentsPageInner() {
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
-            <div className="flex items-center gap-2 mb-6">
-                <BackButton />
-                <h1 className="text-2xl font-bold">
-                    Приёмы доктора {doctorName ?? `№${doctorId}`}
-                </h1>
-            </div>
+            <StickyPageHeader>
+                <div className="flex items-center gap-2">
+                    <BackButton />
+                    <h1 className="text-2xl font-bold">
+                        Приёмы доктора {doctorName ?? `№${doctorId}`}
+                    </h1>
+                </div>
+            </StickyPageHeader>
 
             {dataSource === "excel" && total === 0 ? <ExcelDataPeriodHint empty /> : null}
 

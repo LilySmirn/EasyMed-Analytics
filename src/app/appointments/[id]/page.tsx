@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppointmentDetailsTable, AppointmentDetail } from "@/components/AppointmentDetailsTable";
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiExternalLinkLine } from "@remixicon/react";
@@ -13,6 +14,7 @@ import type {
     AppointmentDetailService,
     AppointmentDetailsPayload,
 } from "@/lib/clinicalRecommendations/types";
+import { mapAppointmentDetailRows } from "@/lib/clinicalRecommendations/mapAppointmentDetailRows.js";
 import { MISSING_DATA_HINT, MISSING_DATA_LABEL } from "@/lib/excelDataset/types";
 
 interface AppointmentDetailsPageProps {
@@ -92,22 +94,11 @@ function mapRowsToAppointmentDetails(
         isRequiredByClinicalRecommendation: boolean | null;
         missingMetricsHint?: string;
         section?: AppointmentDetail["section"];
+        variants?: AppointmentDetail["variants"];
+        priceAccountedInSection?: AppointmentDetail["priceAccountedInSection"];
     }>
 ): AppointmentDetail[] {
-    return rows.map((row) => ({
-        id: row.id,
-        serviceId: row.serviceId,
-        code: row.code,
-        name: row.name,
-        assigned: row.assigned,
-        reasonNotAssigned: row.reasonNotAssigned,
-        price: row.price,
-        completed: row.completed,
-        isClinicalRecommendation: row.isClinicalRecommendation,
-        isRequiredByClinicalRecommendation: row.isRequiredByClinicalRecommendation,
-        missingMetricsHint: row.missingMetricsHint,
-        section: row.section,
-    }));
+    return mapAppointmentDetailRows(rows);
 }
 
 /** Excel factual services while KR are loading or when KR enrichment is unavailable. */
@@ -458,24 +449,26 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
-            <div className="mb-6 flex items-center gap-2">
-                <BackButton />
-                <div className="flex w-full items-center justify-between gap-3">
-                    <h1 className="text-2xl font-bold">{appointmentLabel ?? `Приём №${params.id}`}</h1>
-                    {guidelinesUrl && (
-                        <a
-                            href={guidelinesUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label="Открыть клинические рекомендации Минздрава"
-                            title="Открыть клинические рекомендации Минздрава"
-                            className="rounded-md p-1 text-gray-500 transition-colors hover:text-black"
-                        >
-                            <RiExternalLinkLine size={20} />
-                        </a>
-                    )}
+            <StickyPageHeader>
+                <div className="flex items-center gap-2">
+                    <BackButton />
+                    <div className="flex w-full items-center justify-between gap-3">
+                        <h1 className="text-2xl font-bold">{appointmentLabel ?? `Приём №${params.id}`}</h1>
+                        {guidelinesUrl && (
+                            <a
+                                href={guidelinesUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Открыть клинические рекомендации Минздрава"
+                                title="Открыть клинические рекомендации Минздрава"
+                                className="rounded-md p-1 text-gray-500 transition-colors hover:text-black"
+                            >
+                                <RiExternalLinkLine size={20} />
+                            </a>
+                        )}
+                    </div>
                 </div>
-            </div>
+            </StickyPageHeader>
             <AppointmentDetailsTable
                 data={data}
                 loadingRecommendations={loadingRecommendations}

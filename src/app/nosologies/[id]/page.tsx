@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NosologyDoctorsTable, NosologyDoctor } from "@/components/NosologyDoctorsTable";
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
 import { Nosology } from "@/components/NosologiesTable/NosologiesTable";
 import { useFilters } from "@/context/FiltersContext";
@@ -184,10 +185,12 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-3">
-            <div className="flex items-center gap-3 mb-6">
-                <BackButton />
-                <h1 className="text-2xl font-bold">{title}</h1>
-            </div>
+            <StickyPageHeader>
+                <div className="flex items-center gap-3">
+                    <BackButton />
+                    <h1 className="text-2xl font-bold">{title}</h1>
+                </div>
+            </StickyPageHeader>
             <NosologyDoctorsTable data={filteredDoctors} nosologyId={nosologyId} />
         </div>
     );

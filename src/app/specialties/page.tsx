@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { SpecialtiesTable, Specialty } from "@/components/SpecialtiesTable/SpecialtiesTable";
 import { useInlineDrawer } from "@/context/InlineDrawerContext";
 import { useFilters } from "@/context/FiltersContext";
@@ -114,10 +115,12 @@ export default function SpecialtiesPage() {
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
-            <div className="flex items-center gap-2 mb-6">
-                <BackButton />
-                <h1 className="text-2xl font-bold">Специальности</h1>
-            </div>
+            <StickyPageHeader>
+                <div className="flex items-center gap-2">
+                    <BackButton />
+                    <h1 className="text-2xl font-bold">Специальности</h1>
+                </div>
+            </StickyPageHeader>
 
             <SpecialtiesTable data={specialties} />
         </div>

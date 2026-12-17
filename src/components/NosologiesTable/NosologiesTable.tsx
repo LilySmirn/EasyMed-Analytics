@@ -9,7 +9,9 @@ import {
     TableHead,
     TableRow,
     TableRoot,
+    tableColumnAlignClass,
 } from "@/components/Table";
+import { cx } from "@/lib/utils";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import {
     AnalyticalMetricValue,
@@ -125,12 +127,12 @@ export function NosologiesTable({ data }: NosologiesTableProps) {
         value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
     return (
-        <TableRoot>
-            <Table>
+        <TableRoot stickyHeader>
+            <Table columns={columns}>
                 <TableHead>
                     <TableRow>
                         {columns.map((col) => (
-                            <TableCell key={col.key as string}>
+                            <TableCell key={col.key as string} className={tableColumnAlignClass(col.align)}>
                                 <SortableHeader
                                     label={col.label}
                                     columnKey={col.key}
@@ -169,7 +171,10 @@ export function NosologiesTable({ data }: NosologiesTableProps) {
                                             : undefined;
 
                                     return (
-                                        <TableCell key={col.key as string} className={colorClass}>
+                                        <TableCell
+                                            key={col.key as string}
+                                            className={cx(tableColumnAlignClass(col.align), colorClass)}
+                                        >
                                             {col.link ? (
                                                 <Link
                                                     href={{

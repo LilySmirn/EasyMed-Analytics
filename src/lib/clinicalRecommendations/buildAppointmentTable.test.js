@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildAppointmentTable } from "./buildAppointmentTable.js";
+import { evaluateMeasures } from "../analytics/process/evaluateMeasures.js";
+import { computeRequiredMeasureStats } from "../analytics/process/measureStats.js";
 
 function measure(overrides) {
     return {
@@ -46,7 +48,7 @@ function selected(candidate, overrides = {}) {
     };
 }
 
-test("aggregates same service across MKBs, prefers required, keeps variants", () => {
+test("shows the same service in each section and keeps every variant", () => {
     const visitServices = [
         {
             id: "s1",
@@ -133,25 +135,97 @@ test("aggregates same service across MKBs, prefers required, keeps variants", ()
     });
 
     const required = result.rows.filter((row) => row.section === "required-diagnostics");
+    const indicated = result.rows.filter((row) => row.section === "indicated-diagnostics");
     const other = result.rows.filter((row) => row.section === "other");
+    const evaluated = evaluateMeasures({
+        visitServices,
+        selectedByMkb: [
+            {
+                mkbCode: "I21.0",
+                selection: selected({
+                    id: "cr-a",
+                    title: "КР A",
+                    mkbCode: "I21.0",
+                    ageCategory: "adult",
+                    visitType: "primary",
+                    status: "ok",
+                    source: "minzdrav",
+                    mkbCodes: ["I21.0"],
+                    dateApprovement: "—",
+                    dateReview: "—",
+                    measures: [
+                        measure({
+                            id: "m1",
+                            title: "Общий анализ крови",
+                            sCode: "A01",
+                            categoryId: "indicated-diagnostics",
+                            comment: "по показаниям",
+                        }),
+                        measure({
+                            id: "m2",
+                            title: "Лечение",
+                            sCode: null,
+                            categoryId: "treatment",
+                            source: "treatment",
+                        }),
+                    ],
+                }),
+            },
+            {
+                mkbCode: "I25.1",
+                selection: selected({
+                    id: "cr-b",
+                    title: "КР B",
+                    mkbCode: "I25.1",
+                    ageCategory: "adult",
+                    visitType: "primary",
+                    status: "ok",
+                    source: "minzdrav",
+                    mkbCodes: ["I25.1"],
+                    dateApprovement: "—",
+                    dateReview: "—",
+                    measures: [
+                        measure({
+                            id: "m3",
+                            title: "Общий анализ крови",
+                            sCode: "A01",
+                            categoryId: "required-diagnostics",
+                            isRequired: true,
+                            comment: "обязательно",
+                        }),
+                    ],
+                }),
+            },
+        ],
+    });
 
+    assert.equal(computeRequiredMeasureStats(evaluated.measures).oukr, 1);
     assert.equal(required.length, 1);
+    assert.equal(required[0].id, "kr:service:code:A01:required-diagnostics");
     assert.equal(required[0].name, "Общий анализ крови");
     assert.equal(required[0].assigned, true);
     assert.equal(required[0].price, "500");
-    assert.equal(required[0].variants.length, 2);
-    assert.equal(required[0].provenance.length, 2);
-    assert.ok(required[0].variants.some((item) => item.comment === "по показаниям"));
-    assert.ok(required[0].variants.some((item) => item.comment === "обязательно"));
-    assert.ok(required[0].variants.some((item) => item.categoryId === "indicated-diagnostics"));
-    assert.ok(required[0].variants.some((item) => item.categoryId === "required-diagnostics"));
+    assert.equal(required[0].isRequiredByClinicalRecommendation, true);
+    assert.equal(required[0].variants.length, 1);
+    assert.equal(required[0].variants[0].comment, "обязательно");
+
+    assert.equal(indicated.length, 1);
+    assert.equal(indicated[0].id, "kr:service:code:A01:indicated-diagnostics");
+    assert.equal(indicated[0].assigned, true);
+    assert.equal(indicated[0].price, null);
+    assert.equal(indicated[0].priceAccountedInSection, "required-diagnostics");
+    assert.equal(indicated[0].isRequiredByClinicalRecommendation, false);
+    assert.equal(indicated[0].variants.length, 1);
+    assert.equal(indicated[0].variants[0].comment, "по показаниям");
+    assert.equal(indicated[0].completed, null);
 
     assert.ok(other.some((row) => row.name === "Лечение" && row.assigned == null));
-    assert.ok(other.some((row) => row.name === "Вне КР" && row.assigned === true));
+    assert.ok(other.some((row) => row.name === "Вне КР" && row.assigned === true && row.price === "100"));
     assert.equal(
         other.filter((row) => row.name === "Общий анализ крови").length,
         0
     );
+    assert.equal(result.rows.filter((row) => row.price != null).length, 2);
 });
 
 test("does not merge medication and treatment with the same title", () => {

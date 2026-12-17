@@ -1,42 +1,44 @@
+import type { TableColumnSize } from "@/components/Table";
 import { Nosology } from "./NosologiesTable";
 
-export interface ColumnConfig {
+export interface ColumnConfig extends TableColumnSize {
     key: keyof Nosology;
     label: string;
     color?: "reverse" | boolean;
     link?: boolean;
     hidden?: boolean;
+    align?: "left" | "center";
 }
 
 export const qualityColumns: ColumnConfig[] = [
-    { key: "name", label: "Нозология", link: true },
-    { key: "appointments", label: "Приёмы" },
-    { key: "primaryAppointments", label: "Первичные приёмы" },
-    { key: "repeatAppointments", label: "Повторные приёмы" },
-    { key: "oukr", label: "ОУКР" },
-    { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", color: true },
-    { key: "servicesCompletedPercent", label: "Выполнено пациентами", color: true },
-    { key: "overKR", label: "Назначено сверх КР" },
-    { key: "totalServicesAssigned", label: "Назначено всего услуг" },
-    { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием" },
-    { key: "appointmentsWithoutServices", label: "Приемов без назначений" },
+    { key: "name", label: "Нозология", link: true, minWidth: 300, align: "left" },
+    { key: "appointments", label: "Приёмы", width: 88, minWidth: 88, align: "center" },
+    { key: "primaryAppointments", label: "Первичные приёмы", width: 116, minWidth: 116, align: "center" },
+    { key: "repeatAppointments", label: "Повторные приёмы", width: 116, minWidth: 116, align: "center" },
+    { key: "oukr", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
+    { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center", color: true },
+    { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },
+    { key: "overKR", label: "Назначено сверх КР", width: 132, minWidth: 132, align: "center" },
+    { key: "totalServicesAssigned", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
+    { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием", width: 150, minWidth: 150, align: "center" },
+    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
 ];
 
 export const financeColumns: ColumnConfig[] = [
-    { key: "name", label: "Нозология", link: true },
-    { key: "appointments", label: "Приёмы" },
-    { key: "primaryAppointments", label: "Первичные приёмы" },
-    { key: "repeatAppointments", label: "Повторные приёмы" },
-    { key: "appointmentsWithoutServices", label: "Приемов без назначений" },
-    { key: "oukr", label: "ОУКР" },
-    { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", color: true },
-    { key: "lostOUKRPercent", label: "Доля недореализованных ОУКР", color: "reverse", hidden: true },
-    { key: "totalServicesAssigned", label: "Назначено всего услуг" },
-    { key: "servicesCompletedPercent", label: "Выполнено пациентами", color: true },
-    { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием"},
-    { key: "revenue", label: "Выручка" },
-    { key: "avgCheck", label: "Ср.чек" },
-    { key: "potentialRevenue", label: "Потенциальная выручка" },
-    { key: "lostOUKRRevenue", label: "Недореализованные ОУКР" },
-    { key: "patientRevenueLoss", label: "Не выполнено пациентами", color: "reverse" },
+    { key: "name", label: "Нозология", link: true, minWidth: 300, align: "left" },
+    { key: "appointments", label: "Приёмы", width: 88, minWidth: 88, align: "center" },
+    { key: "primaryAppointments", label: "Первичные приёмы", width: 116, minWidth: 116, align: "center" },
+    { key: "repeatAppointments", label: "Повторные приёмы", width: 116, minWidth: 116, align: "center" },
+    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
+    { key: "oukr", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
+    { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center", color: true },
+    { key: "lostOUKRPercent", label: "Доля недореализованных ОУКР", width: 160, minWidth: 160, align: "center", color: "reverse", hidden: true },
+    { key: "totalServicesAssigned", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
+    { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },
+    { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием", width: 150, minWidth: 150, align: "center" },
+    { key: "revenue", label: "Выручка", width: 112, minWidth: 112, align: "center" },
+    { key: "avgCheck", label: "Ср.чек", width: 96, minWidth: 96, align: "center" },
+    { key: "potentialRevenue", label: "Потенциальная выручка", width: 148, minWidth: 148, align: "center" },
+    { key: "lostOUKRRevenue", label: "Недореализованные ОУКР", width: 168, minWidth: 168, align: "center" },
+    { key: "patientRevenueLoss", label: "Не выполнено пациентами", width: 148, minWidth: 148, align: "center", color: "reverse" },
 ];

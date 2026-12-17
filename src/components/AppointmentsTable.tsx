@@ -10,6 +10,7 @@ import {
     TableHeaderCell,
     TableRow,
     TableRoot,
+    type TableColumnSize,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import {
@@ -61,6 +62,18 @@ interface AppointmentsTableProps {
     onSortChange?: (key: string) => void;
 }
 
+const APPOINTMENT_COLUMNS: TableColumnSize[] = [
+    { minWidth: 200 },
+    { width: 84, minWidth: 84 },
+    { width: 124, minWidth: 124 },
+    { width: 124, minWidth: 124 },
+    { width: 124, minWidth: 124 },
+    { width: 156, minWidth: 156 },
+    { width: 132, minWidth: 132 },
+    { width: 120, minWidth: 120 },
+    { width: 150, minWidth: 150 },
+];
+
 function CompletionPercentCell({ value }: { value: number | null }) {
     if (value == null) {
         return <MissingDataValue className="text-center" />;
@@ -94,8 +107,8 @@ export function AppointmentsTable({
 
     return (
         <div className="space-y-4">
-            <TableRoot>
-                <Table>
+            <TableRoot stickyHeader>
+                <Table columns={APPOINTMENT_COLUMNS}>
                     <TableHead>
                         <TableRow>
                             <TableHeaderCell>

@@ -9,7 +9,9 @@ import {
     TableHead,
     TableRow,
     TableRoot,
+    tableColumnAlignClass,
 } from "@/components/Table";
+import { cx } from "@/lib/utils";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import {
     AnalyticalMetricValue,
@@ -119,14 +121,14 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
     };
 
     return (
-        <TableRoot>
-            <Table>
+        <TableRoot stickyHeader>
+            <Table columns={columns}>
                 <TableHead>
                     <TableRow>
                         {columns.map((col) => (
                             <TableCell
                                 key={String(col.key)}
-                                className={`${col.minWidth ?? ""} ${col.maxWidth ?? ""} whitespace-normal break-words ${col.key === "fullName" ? "min-w-0 overflow-hidden" : ""}`}
+                                className={tableColumnAlignClass(col.align)}
                             >
                                 <SortableHeader
                                     label={col.label}
@@ -162,38 +164,10 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                                               )
                                             : "";
 
-                                    if (col.key === "fullName") {
-                                        return (
-                                            <TableCell
-                                                key={String(col.key)}
-                                                className={`
-                                                    ${col.minWidth ?? ""} ${col.maxWidth ?? ""}
-                                                    min-w-0 overflow-hidden align-middle py-2
-                                                    ${colorClass}
-                                                `}
-                                            >
-                                                <Link
-                                                    href={{
-                                                        pathname: "/appointments",
-                                                        query: { id: doc.id },
-                                                    }}
-                                                    title={doc.fullName}
-                                                    className="min-w-0 max-w-full text-blue-600 hover:underline line-clamp-2 leading-[1.15]"
-                                                >
-                                                    {doc.fullName}
-                                                </Link>
-                                            </TableCell>
-                                        );
-                                    }
-
                                     return (
                                         <TableCell
                                             key={String(col.key)}
-                                            className={`
-                                        ${col.minWidth ?? ""} ${col.maxWidth ?? ""}
-                                        whitespace-normal break-words
-                                        ${colorClass}
-                                    `}
+                                            className={cx(tableColumnAlignClass(col.align), colorClass)}
                                         >
                                             {col.link ? (
                                                 <Link
@@ -201,6 +175,7 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                                                         pathname: "/appointments",
                                                         query: { id: doc.id },
                                                     }}
+                                                    title={col.key === "fullName" ? doc.fullName : undefined}
                                                     className="text-blue-600 hover:underline"
                                                 >
                                                     {formatCellValue(col, doc)}

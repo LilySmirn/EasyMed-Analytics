@@ -5,6 +5,7 @@ import { DoctorsTable, Doctor } from "@/components/DoctorsTable/DoctorsTable";
 import { useFilters } from "@/context/FiltersContext";
 import { applyFilters, FilterValue } from "@/utils/applyFilters";
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { dataGateway } from "@/lib/dataGateway";
 import { useInlineDrawer } from "@/context/InlineDrawerContext";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
@@ -133,12 +134,14 @@ export default function DoctorsPage() {
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                    <BackButton />
-                    <h1 className="text-2xl font-bold">Доктора</h1>
+            <StickyPageHeader>
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <BackButton />
+                        <h1 className="text-2xl font-bold">Доктора</h1>
+                    </div>
                 </div>
-            </div>
+            </StickyPageHeader>
 
             <DoctorsTable data={filteredDoctors} />
         </div>

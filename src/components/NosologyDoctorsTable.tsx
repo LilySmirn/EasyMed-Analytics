@@ -9,6 +9,8 @@ import {
     TableHead,
     TableRow,
     TableRoot,
+    tableColumnAlignClass,
+    type TableColumnSize,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import {
@@ -19,6 +21,7 @@ import {
 import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
+import { cx } from "@/lib/utils";
 export type NosologyDoctorOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -45,6 +48,16 @@ interface NosologyDoctorsTableProps {
     nosologyId: string;
 }
 
+const COLUMNS: Array<TableColumnSize & { align: "left" | "center" }> = [
+    { minWidth: 280, align: "left" },
+    { width: 128, minWidth: 128, align: "center" },
+    { width: 152, minWidth: 152, align: "center" },
+    { width: 132, minWidth: 132, align: "center" },
+    { width: 150, minWidth: 150, align: "center" },
+    { width: 120, minWidth: 120, align: "center" },
+    { width: 140, minWidth: 140, align: "center" },
+];
+
 export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableProps) {
     const { items, requestSort, sortConfig } = useSortableData<NosologyDoctor>(
         data,
@@ -52,11 +65,11 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
     );
 
     return (
-        <TableRoot>
-            <Table>
+        <TableRoot stickyHeader>
+            <Table columns={COLUMNS}>
                 <TableHead>
                     <TableRow>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[0].align)}>
                             <SortableHeader
                                 label="ФИО врача"
                                 columnKey="name"
@@ -64,7 +77,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 onSort={requestSort}
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[1].align)}>
                             <SortableHeader
                                 label="Кол-во диагнозов"
                                 columnKey="diagnosesCount"
@@ -73,7 +86,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 title="Количество уникальных посещений с выбранным диагнозом"
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[2].align)}>
                             <SortableHeader
                                 label="Средняя назначаемость ОУКР"
                                 columnKey="assignPercent"
@@ -81,7 +94,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 onSort={requestSort}
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[3].align)}>
                             <SortableHeader
                                 label="Выполнено пациентами"
                                 columnKey="completionPercent"
@@ -89,7 +102,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 onSort={requestSort}
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[4].align)}>
                             <SortableHeader
                                 label="Потерянная выручка"
                                 columnKey="lostRevenue"
@@ -97,7 +110,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 onSort={requestSort}
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[5].align)}>
                             <SortableHeader
                                 label="Выручка"
                                 columnKey="revenue"
@@ -105,7 +118,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                 onSort={requestSort}
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={tableColumnAlignClass(COLUMNS[6].align)}>
                             <SortableHeader
                                 label="Ср. назначаемость"
                                 columnKey="avgAssign"
@@ -125,7 +138,7 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                     ) : (
                         items.map((doctor) => (
                             <TableRow key={doctor.id}>
-                                <TableCell>
+                                <TableCell className={tableColumnAlignClass(COLUMNS[0].align)}>
                                     <Link
                                         href={{
                                             pathname: "/appointments",
@@ -140,16 +153,18 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                     </Link>
                                 </TableCell>
                                 <TableCell
+                                    className={tableColumnAlignClass(COLUMNS[1].align)}
                                     title="Количество уникальных посещений с выбранным диагнозом"
                                 >
                                     {doctor.diagnosesCount}
                                 </TableCell>
                                 <TableCell
-                                    className={
+                                    className={cx(
+                                        tableColumnAlignClass(COLUMNS[2].align),
                                         doctor.assignPercent != null
                                             ? getPercentColor(doctor.assignPercent)
                                             : undefined
-                                    }
+                                    )}
                                 >
                                     <AnalyticalMetricValue
                                         value={doctor.assignPercent}
@@ -159,24 +174,25 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                                     />
                                 </TableCell>
                                 <TableCell
-                                    className={
+                                    className={cx(
+                                        tableColumnAlignClass(COLUMNS[3].align),
                                         doctor.completionPercent != null
                                             ? getPercentColor(doctor.completionPercent)
                                             : undefined
-                                    }
+                                    )}
                                 >
                                     <MissingDataValue
                                         value={doctor.completionPercent}
                                         suffix="%"
                                     />
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className={tableColumnAlignClass(COLUMNS[4].align)}>
                                     <MissingDataValue value={doctor.revenue} />
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className={tableColumnAlignClass(COLUMNS[5].align)}>
                                     <MissingDataValue value={doctor.lostRevenue} />
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className={tableColumnAlignClass(COLUMNS[6].align)}>
                                     <MissingDataValue value={doctor.avgAssign} />
                                 </TableCell>
                             </TableRow>

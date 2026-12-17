@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
+import { StickyPageHeader } from "@/components/StickyPageHeader";
 import {
     NosologiesTable,
     Nosology,
@@ -134,10 +135,12 @@ export default function NosologiesPage() {
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
-            <div className="flex items-center gap-2 mb-6">
-                <BackButton />
-                <h1 className="text-2xl font-bold">Нозологии</h1>
-            </div>
+            <StickyPageHeader>
+                <div className="flex items-center gap-2">
+                    <BackButton />
+                    <h1 className="text-2xl font-bold">Нозологии</h1>
+                </div>
+            </StickyPageHeader>
             <p className="mb-4 text-sm text-gray-600">
                 Один приём может содержать несколько диагнозов, поэтому сумма приёмов по
                 нозологиям может превышать общее количество уникальных приёмов.
