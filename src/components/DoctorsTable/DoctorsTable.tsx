@@ -23,6 +23,7 @@ import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 export type DoctorOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -57,6 +58,7 @@ export interface Doctor {
 
 interface DoctorsTableProps {
     data: Doctor[];
+    loading?: boolean;
 }
 
 const PERCENT_KEYS = new Set<keyof Doctor>([
@@ -65,7 +67,7 @@ const PERCENT_KEYS = new Set<keyof Doctor>([
     "lostOUKRPercent",
 ]);
 
-export function DoctorsTable({ data }: DoctorsTableProps) {
+export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
     const { mode } = useMode();
 
     const columns: ColumnConfig[] =
@@ -142,7 +144,9 @@ export function DoctorsTable({ data }: DoctorsTableProps) {
                 </TableHead>
 
                 <TableBody>
-                    {items.length === 0 ? (
+                    {loading ? (
+                        <TableLoadingRow colSpan={columns.length} />
+                    ) : items.length === 0 ? (
                         <TableRow>
                             <TableCell
                                 colSpan={columns.length}

@@ -22,6 +22,7 @@ import { getPercentColor } from "@/utils/getPercentColor";
 import { useSearchParams } from "next/navigation";
 import { SortableHeader } from "@/components/SortableHeader";
 import type { SortConfig } from "@/components/useSortableData";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 export type AppointmentOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -60,6 +61,7 @@ interface AppointmentsTableProps {
     /** Server-side sort (applied before pagination). */
     sortConfig?: SortConfig | null;
     onSortChange?: (key: string) => void;
+    loading?: boolean;
 }
 
 const APPOINTMENT_COLUMNS: TableColumnSize[] = [
@@ -90,6 +92,7 @@ export function AppointmentsTable({
     onPageChange,
     sortConfig = null,
     onSortChange,
+    loading = false,
 }: AppointmentsTableProps) {
     const searchParams = useSearchParams();
     const doctorId = searchParams.get("id");
@@ -103,7 +106,7 @@ export function AppointmentsTable({
 
     const totalCount = total ?? data.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const showPagination = Boolean(onPageChange) && totalCount > pageSize;
+    const showPagination = !loading && Boolean(onPageChange) && totalCount > pageSize;
 
     return (
         <div className="space-y-4">
@@ -134,7 +137,9 @@ export function AppointmentsTable({
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {items.length === 0 ? (
+                        {loading ? (
+                            <TableLoadingRow colSpan={9} />
+                        ) : items.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={9} className="text-center text-gray-500">
                                     Нет приёмов для выбранных фильтров

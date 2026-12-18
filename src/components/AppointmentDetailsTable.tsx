@@ -12,6 +12,7 @@ import {
     type TableColumnSize,
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 import { buildConditionView } from "@/lib/clinicalRecommendations/conditionBlocks.js";
 import type {
     ClinicalTableSectionId,
@@ -39,6 +40,7 @@ interface Props {
     data: AppointmentDetail[];
     statusMessage?: string | null;
     loadingRecommendations?: boolean;
+    loading?: boolean;
 }
 
 function YesNoOrMissing({ value }: { value: boolean | null }) {
@@ -112,6 +114,7 @@ export function AppointmentDetailsTable({
     data,
     statusMessage,
     loadingRecommendations = false,
+    loading = false,
 }: Props) {
     const [openConditionIds, setOpenConditionIds] = useState<Set<string>>(() => new Set());
 
@@ -255,7 +258,7 @@ export function AppointmentDetailsTable({
 
     return (
         <div className="space-y-3">
-            {(loadingRecommendations || statusMessage) && (
+            {!loading && (loadingRecommendations || statusMessage) && (
                 <div className="text-sm text-gray-600" role="status" aria-live="polite">
                     {loadingRecommendations ? "Загрузка клинических рекомендаций…" : null}
                     {!loadingRecommendations && statusMessage ? statusMessage : null}
@@ -278,7 +281,9 @@ export function AppointmentDetailsTable({
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {data.length === 0 ? (
+                        {loading ? (
+                            <TableLoadingRow colSpan={5} />
+                        ) : data.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5} className="text-center text-gray-500">
                                     <MissingDataValue value={null} />

@@ -22,6 +22,7 @@ import { getPercentColor } from "@/utils/getPercentColor";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { cx } from "@/lib/utils";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 export type NosologyDoctorOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -46,6 +47,7 @@ export interface NosologyDoctor {
 interface NosologyDoctorsTableProps {
     data: NosologyDoctor[];
     nosologyId: string;
+    loading?: boolean;
 }
 
 const COLUMNS: Array<TableColumnSize & { align: "left" | "center" }> = [
@@ -58,7 +60,11 @@ const COLUMNS: Array<TableColumnSize & { align: "left" | "center" }> = [
     { width: 140, minWidth: 140, align: "center" },
 ];
 
-export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableProps) {
+export function NosologyDoctorsTable({
+    data,
+    nosologyId,
+    loading = false,
+}: NosologyDoctorsTableProps) {
     const { items, requestSort, sortConfig } = useSortableData<NosologyDoctor>(
         data,
         "nosologyDoctorsSorting"
@@ -129,7 +135,9 @@ export function NosologyDoctorsTable({ data, nosologyId }: NosologyDoctorsTableP
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {items.length === 0 ? (
+                    {loading ? (
+                        <TableLoadingRow colSpan={7} />
+                    ) : items.length === 0 ? (
                         <TableRow>
                             <TableCell colSpan={7} className="text-center text-gray-500 py-8">
                                 Нет данных по выбранным фильтрам

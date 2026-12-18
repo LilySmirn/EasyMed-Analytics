@@ -448,7 +448,6 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     ]);
 
     if (!appointmentId) return <div className="px-4 py-6 sm:px-6 lg:px-4">Не указан ID приёма</div>;
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
@@ -457,7 +456,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                     <BackButton />
                     <div className="flex w-full items-center justify-between gap-3">
                         <h1 className="text-2xl font-bold">{appointmentLabel ?? `Приём №${appointmentId}`}</h1>
-                        {guidelinesUrl && (
+                        {!loading && guidelinesUrl && (
                             <a
                                 href={guidelinesUrl}
                                 target="_blank"
@@ -474,6 +473,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
             </StickyPageHeader>
             <AppointmentDetailsTable
                 data={data}
+                loading={loading}
                 loadingRecommendations={loadingRecommendations}
                 statusMessage={statusMessage}
             />

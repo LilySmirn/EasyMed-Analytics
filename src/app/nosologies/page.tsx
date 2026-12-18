@@ -83,33 +83,35 @@ export default function NosologiesPage() {
                 );
                 if (cancelled || requestId !== requestIdRef.current) return;
                 setNosologies(data);
-                setLoading(false);
 
                 const needsOukr = data.some((row) => row.oukrStatus === "pending");
-                if (!needsOukr) return;
+                if (needsOukr) {
+                    const priority = data.slice(0, 40).map((row) => row.id);
 
-                const priority = data.slice(0, 40).map((row) => row.id);
+                    await pollOukrEnrichment({
+                        filters,
+                        dateRange,
+                        groupBy: "nosology",
+                        grain: "visit-mkb",
+                        priority,
+                        onChunk: (payload) => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setNosologies((prev) => mergeOukrMetrics(prev, payload.groups));
+                        },
+                        onGiveUp: () => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setNosologies((prev) => finalizeUnresolvedOukr(prev));
+                        },
+                        shouldCancel: () =>
+                            cancelled || requestId !== requestIdRef.current,
+                        maxRounds: 60,
+                        maxStallRounds: 4,
+                        maxFingerprintResets: 6,
+                    });
+                }
 
-                await pollOukrEnrichment({
-                    filters,
-                    dateRange,
-                    groupBy: "nosology",
-                    grain: "visit-mkb",
-                    priority,
-                    onChunk: (payload) => {
-                        if (cancelled || requestId !== requestIdRef.current) return;
-                        setNosologies((prev) => mergeOukrMetrics(prev, payload.groups));
-                    },
-                    onGiveUp: () => {
-                        if (cancelled || requestId !== requestIdRef.current) return;
-                        setNosologies((prev) => finalizeUnresolvedOukr(prev));
-                    },
-                    shouldCancel: () =>
-                        cancelled || requestId !== requestIdRef.current,
-                    maxRounds: 60,
-                    maxStallRounds: 4,
-                    maxFingerprintResets: 6,
-                });
+                if (cancelled || requestId !== requestIdRef.current) return;
+                setLoading(false);
             } catch (error) {
                 console.error("[NosologiesPage] Failed to load nosologies", error);
                 if (!cancelled && requestId === requestIdRef.current) {
@@ -131,8 +133,6 @@ export default function NosologiesPage() {
         setCurrentId(null);
     }, [setCurrentId, setItems]);
 
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
-
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
             <StickyPageHeader>
@@ -145,7 +145,7 @@ export default function NosologiesPage() {
                 Один приём может содержать несколько диагнозов, поэтому сумма приёмов по
                 нозологиям может превышать общее количество уникальных приёмов.
             </p>
-            <NosologiesTable data={nosologies} />
+            <NosologiesTable data={nosologies} loading={loading || !filtersReady} />
         </div>
     );
 }

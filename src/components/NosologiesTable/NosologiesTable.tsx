@@ -23,6 +23,7 @@ import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 export type NosologyOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -57,6 +58,7 @@ export interface Nosology {
 
 interface NosologiesTableProps {
     data: Nosology[];
+    loading?: boolean;
 }
 
 const PERCENT_KEYS = new Set<keyof Nosology>([
@@ -65,7 +67,7 @@ const PERCENT_KEYS = new Set<keyof Nosology>([
     "lostOUKRPercent",
 ]);
 
-export function NosologiesTable({ data }: NosologiesTableProps) {
+export function NosologiesTable({ data, loading = false }: NosologiesTableProps) {
     const { mode } = useMode();
     const useFinance = mode === "finance";
 
@@ -145,7 +147,9 @@ export function NosologiesTable({ data }: NosologiesTableProps) {
                 </TableHead>
 
                 <TableBody>
-                    {items.length === 0 ? (
+                    {loading ? (
+                        <TableLoadingRow colSpan={columns.length} />
+                    ) : items.length === 0 ? (
                         <TableRow>
                             <TableCell
                                 colSpan={columns.length}

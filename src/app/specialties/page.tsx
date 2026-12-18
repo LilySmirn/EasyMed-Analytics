@@ -73,23 +73,25 @@ export default function SpecialtiesPage() {
                 const data = await dataGateway.getSpecialties(url);
                 if (cancelled || requestId !== requestIdRef.current) return;
                 setSpecialties(data);
+
+                if (dataSource === "excel" && data.length > 0) {
+                    await pollOukrEnrichment({
+                        filters,
+                        dateRange,
+                        groupBy: "specialty",
+                        grain: "visit",
+                        responseKeys: data.map((row) => row.id),
+                        onChunk: (payload) => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setSpecialties((prev) => mergeSpecialtyOukr(prev, payload.groups));
+                        },
+                        shouldCancel: () =>
+                            cancelled || requestId !== requestIdRef.current,
+                    });
+                }
+
+                if (cancelled || requestId !== requestIdRef.current) return;
                 setLoading(false);
-
-                if (dataSource !== "excel" || data.length === 0) return;
-
-                await pollOukrEnrichment({
-                    filters,
-                    dateRange,
-                    groupBy: "specialty",
-                    grain: "visit",
-                    responseKeys: data.map((row) => row.id),
-                    onChunk: (payload) => {
-                        if (cancelled || requestId !== requestIdRef.current) return;
-                        setSpecialties((prev) => mergeSpecialtyOukr(prev, payload.groups));
-                    },
-                    shouldCancel: () =>
-                        cancelled || requestId !== requestIdRef.current,
-                });
             } catch (err) {
                 console.error("[SpecialtiesPage] Не удалось загрузить специальности", err);
                 if (!cancelled && requestId === requestIdRef.current) {
@@ -111,8 +113,6 @@ export default function SpecialtiesPage() {
         setCurrentId(null);
     }, [setCurrentId, setItems]);
 
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
-
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
             <StickyPageHeader>
@@ -122,7 +122,7 @@ export default function SpecialtiesPage() {
                 </div>
             </StickyPageHeader>
 
-            <SpecialtiesTable data={specialties} />
+            <SpecialtiesTable data={specialties} loading={loading || !filtersReady} />
         </div>
     );
 }

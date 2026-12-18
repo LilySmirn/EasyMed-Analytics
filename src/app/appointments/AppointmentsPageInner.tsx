@@ -154,27 +154,29 @@ export default function AppointmentsPageInner() {
             if (requestId !== oukrRequestIdRef.current) return;
             setAppointments(result.items);
             setTotal(result.total);
+
+            if (dataSource === "excel" && result.items.length > 0) {
+                const visitIds = result.items.map((item) => item.id);
+                await pollOukrEnrichment({
+                    filters: filtersWithoutDoctor,
+                    dateRange,
+                    groupBy: "visit",
+                    grain: "visit",
+                    visitIds,
+                    responseKeys: visitIds,
+                    contextDoctorId: doctorId,
+                    contextNosology: nosologyId,
+                    contextSpecialty: specialtyName,
+                    onChunk: (payload) => {
+                        if (requestId !== oukrRequestIdRef.current) return;
+                        setAppointments((prev) => mergeAppointmentOukr(prev, payload.groups));
+                    },
+                    shouldCancel: () => requestId !== oukrRequestIdRef.current,
+                });
+            }
+
+            if (requestId !== oukrRequestIdRef.current) return;
             setLoading(false);
-
-            if (dataSource !== "excel" || result.items.length === 0) return;
-
-            const visitIds = result.items.map((item) => item.id);
-            await pollOukrEnrichment({
-                filters: filtersWithoutDoctor,
-                dateRange,
-                groupBy: "visit",
-                grain: "visit",
-                visitIds,
-                responseKeys: visitIds,
-                contextDoctorId: doctorId,
-                contextNosology: nosologyId,
-                contextSpecialty: specialtyName,
-                onChunk: (payload) => {
-                    if (requestId !== oukrRequestIdRef.current) return;
-                    setAppointments((prev) => mergeAppointmentOukr(prev, payload.groups));
-                },
-                shouldCancel: () => requestId !== oukrRequestIdRef.current,
-            });
         } catch {
             if (requestId === oukrRequestIdRef.current) {
                 setAppointments([]);
@@ -420,10 +422,6 @@ export default function AppointmentsPageInner() {
         specialtyName,
     ]);
 
-    if (!sourceReady) {
-        return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
-    }
-
     if (!doctorId) {
         return (
             <div className="px-4 py-6 sm:px-6 lg:px-4">
@@ -442,9 +440,7 @@ export default function AppointmentsPageInner() {
         );
     }
 
-    if (loading) {
-        return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
-    }
+    const tableLoading = loading || !sourceReady || !filtersReady;
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
@@ -457,7 +453,9 @@ export default function AppointmentsPageInner() {
                 </div>
             </StickyPageHeader>
 
-            {dataSource === "excel" && total === 0 ? <ExcelDataPeriodHint empty /> : null}
+            {!tableLoading && dataSource === "excel" && total === 0 ? (
+                <ExcelDataPeriodHint empty />
+            ) : null}
 
             <AppointmentsTable
                 data={appointments}
@@ -467,6 +465,7 @@ export default function AppointmentsPageInner() {
                 onPageChange={setPage}
                 sortConfig={{ key: sortKey, direction: sortOrder }}
                 onSortChange={handleSortChange}
+                loading={tableLoading}
             />
         </div>
     );

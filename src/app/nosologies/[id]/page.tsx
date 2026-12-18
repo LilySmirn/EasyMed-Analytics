@@ -90,25 +90,27 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
 
                 setDoctors(data);
                 setDoctorOptions(buildDoctorFilterOptions(data, (doctor) => doctor.name));
+
+                if (dataSource === "excel" && data.length > 0) {
+                    await pollOukrEnrichment({
+                        filters: filtersWithoutDoctor,
+                        dateRange,
+                        groupBy: "doctor-within-nosology",
+                        grain: "visit-mkb",
+                        priority: [nosologyId],
+                        contextNosology: nosologyId,
+                        responseKeys: data.map((row) => row.id),
+                        onChunk: (payload) => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setDoctors((prev) => mergeNosologyDoctorOukr(prev, payload.groups));
+                        },
+                        shouldCancel: () =>
+                            cancelled || requestId !== requestIdRef.current,
+                    });
+                }
+
+                if (cancelled || requestId !== requestIdRef.current) return;
                 setLoading(false);
-
-                if (dataSource !== "excel" || data.length === 0) return;
-
-                await pollOukrEnrichment({
-                    filters: filtersWithoutDoctor,
-                    dateRange,
-                    groupBy: "doctor-within-nosology",
-                    grain: "visit-mkb",
-                    priority: [nosologyId],
-                    contextNosology: nosologyId,
-                    responseKeys: data.map((row) => row.id),
-                    onChunk: (payload) => {
-                        if (cancelled || requestId !== requestIdRef.current) return;
-                        setDoctors((prev) => mergeNosologyDoctorOukr(prev, payload.groups));
-                    },
-                    shouldCancel: () =>
-                        cancelled || requestId !== requestIdRef.current,
-                });
             } catch (error) {
                 console.error("[NosologyPage] Failed to load doctors", error);
                 if (!cancelled && requestId === requestIdRef.current) {
@@ -181,8 +183,6 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
 
     const title = nameFromQuery || resolvedName || nosologyId || "Нозология";
 
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-3">Загрузка...</div>;
-
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-3">
             <StickyPageHeader>
@@ -191,7 +191,11 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
                     <h1 className="text-2xl font-bold">{title}</h1>
                 </div>
             </StickyPageHeader>
-            <NosologyDoctorsTable data={filteredDoctors} nosologyId={nosologyId} />
+            <NosologyDoctorsTable
+                data={filteredDoctors}
+                nosologyId={nosologyId}
+                loading={loading || !filtersReady}
+            />
         </div>
     );
 }

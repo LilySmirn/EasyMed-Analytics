@@ -23,6 +23,7 @@ import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
 import { useMode } from "@/context/ModeContext";
+import { TableLoadingRow } from "@/components/TableLoadingState";
 export type SpecialtyOukrStatus = Exclude<
     AnalyticalDisplayStatus,
     null | undefined | "empty"
@@ -60,6 +61,7 @@ export interface Specialty {
 interface Props {
     data: Specialty[];
     useFinance?: boolean;
+    loading?: boolean;
 }
 
 const PERCENT_KEYS = new Set<keyof Specialty>([
@@ -68,7 +70,7 @@ const PERCENT_KEYS = new Set<keyof Specialty>([
     "lostOUKRPercent",
 ]);
 
-export function SpecialtiesTable({ data, useFinance }: Props) {
+export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
     const { mode } = useMode();
     const isFinance = useFinance ?? (mode === "finance");
 
@@ -136,7 +138,9 @@ export function SpecialtiesTable({ data, useFinance }: Props) {
                 </TableHead>
 
                 <TableBody>
-                    {items.length === 0 ? (
+                    {loading ? (
+                        <TableLoadingRow colSpan={columns.length} />
+                    ) : items.length === 0 ? (
                         <TableRow>
                             <TableCell
                                 colSpan={columns.length}

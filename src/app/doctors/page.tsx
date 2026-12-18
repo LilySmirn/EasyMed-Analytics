@@ -73,23 +73,25 @@ export default function DoctorsPage() {
                 if (cancelled || requestId !== requestIdRef.current) return;
 
                 setDoctors(data);
+
+                if (dataSource === "excel" && data.length > 0) {
+                    await pollOukrEnrichment({
+                        filters,
+                        dateRange,
+                        groupBy: "doctor",
+                        grain: "visit",
+                        responseKeys: data.map((row) => row.id),
+                        onChunk: (payload) => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setDoctors((prev) => mergeDoctorOukr(prev, payload.groups));
+                        },
+                        shouldCancel: () =>
+                            cancelled || requestId !== requestIdRef.current,
+                    });
+                }
+
+                if (cancelled || requestId !== requestIdRef.current) return;
                 setLoading(false);
-
-                if (dataSource !== "excel" || data.length === 0) return;
-
-                await pollOukrEnrichment({
-                    filters,
-                    dateRange,
-                    groupBy: "doctor",
-                    grain: "visit",
-                    responseKeys: data.map((row) => row.id),
-                    onChunk: (payload) => {
-                        if (cancelled || requestId !== requestIdRef.current) return;
-                        setDoctors((prev) => mergeDoctorOukr(prev, payload.groups));
-                    },
-                    shouldCancel: () =>
-                        cancelled || requestId !== requestIdRef.current,
-                });
             } catch (error) {
                 if (!cancelled && requestId === requestIdRef.current) {
                     console.error("[DoctorsPage] Не удалось загрузить докторов", error);
@@ -130,8 +132,6 @@ export default function DoctorsPage() {
         });
     }, [dataSource, doctors, filters]);
 
-    if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
-
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">
             <StickyPageHeader>
@@ -143,7 +143,7 @@ export default function DoctorsPage() {
                 </div>
             </StickyPageHeader>
 
-            <DoctorsTable data={filteredDoctors} />
+            <DoctorsTable data={filteredDoctors} loading={loading || !filtersReady} />
         </div>
     );
 }
