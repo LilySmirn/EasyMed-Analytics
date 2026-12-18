@@ -101,8 +101,11 @@ function mapRowsToAppointmentDetails(
     return mapAppointmentDetailRows(rows);
 }
 
-/** Excel factual services while KR are loading or when KR enrichment is unavailable. */
-function mapExcelServicesAsOther(services: AppointmentDetailService[]): AppointmentDetail[] {
+/**
+ * Excel factual services when KR enrichment is unavailable.
+ * Not «Сверх КР» — matching against KR was not possible.
+ */
+function mapExcelServicesWithoutKr(services: AppointmentDetailService[]): AppointmentDetail[] {
     return mapRowsToAppointmentDetails(
         services.map((service) => ({
             id: service.id,
@@ -116,7 +119,7 @@ function mapExcelServicesAsOther(services: AppointmentDetailService[]): Appointm
             isClinicalRecommendation: false,
             isRequiredByClinicalRecommendation: false,
             missingMetricsHint: service.missingMetricsHint ?? MISSING_DATA_HINT,
-            section: "other",
+            section: "factual-unmatched",
         }))
     );
 }
@@ -132,7 +135,7 @@ function mapMockServices(services: AppointmentDetailService[]): AppointmentDetai
                     : service.isClinicalRecommendation === true
                       ? "indicated-diagnostics"
                       : service.isClinicalRecommendation === false
-                        ? "other"
+                        ? "beyond-kr"
                         : undefined,
         }))
     );
@@ -265,28 +268,28 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 }
 
                 // Stage 4: prefer server hydrate from the shared analytics service.
-                if (payload.serverEnriched && payload.rows && payload.rows.length > 0) {
+                if (payload.serverEnriched && Array.isArray(payload.rows)) {
+                    const enrichment = {
+                        failedMkb: payload.enrichment?.failedMkb ?? [],
+                        unresolvedMkb: payload.enrichment?.unresolvedMkb ?? [],
+                        selectedRecommendations:
+                            payload.enrichment?.selectedRecommendations ?? [],
+                    };
                     setData(mapRowsToAppointmentDetails(payload.rows));
-                    setStatusMessage(
-                        buildStatusMessage({
-                            failedMkb: payload.enrichment?.failedMkb ?? [],
-                            unresolvedMkb: payload.enrichment?.unresolvedMkb ?? [],
-                            selectedRecommendations:
-                                payload.enrichment?.selectedRecommendations ?? [],
-                        })
-                    );
+                    setStatusMessage(buildStatusMessage(enrichment));
                     setLoading(false);
                     setLoadingRecommendations(false);
                     return;
                 }
 
                 // Fallback: factual Excel services only (no client-side rematching).
-                setData(mapExcelServicesAsOther(payload.services));
+                // Not «Сверх КР» — KR matching was unavailable.
+                setData(mapExcelServicesWithoutKr(payload.services));
                 setLoading(false);
                 setLoadingRecommendations(false);
                 if (result.mkbCodes.length > 0 && !payload.serverEnriched) {
                     setStatusMessage(
-                        "Не удалось получить серверную модель приёма по клиническим рекомендациям."
+                        "Не удалось получить серверную модель приёма по клиническим рекомендациям. Сопоставление услуг с КР недоступно."
                     );
                 }
             } catch (error) {

@@ -1,12 +1,20 @@
-import { toTableSection } from "../../clinicalRecommendations/classifyMeasure.js";
+import { toDisplaySection } from "../../clinicalRecommendations/classifyMeasure.js";
 
 const MISSING_DATA_LABEL = "—";
 const MISSING_DATA_HINT = "Нет данных в текущей выгрузке";
 
+/** Medications UI is a stub until Excel medication matching is connected. */
+const HIDDEN_DISPLAY_SECTIONS = new Set(["medications"]);
+
 const SECTION_RANK = {
     "required-diagnostics": 0,
     "indicated-diagnostics": 1,
-    other: 2,
+    treatment: 2,
+    medications: 3,
+    vaccination: 4,
+    other: 5,
+    "beyond-kr": 6,
+    "factual-unmatched": 7,
 };
 
 /**
@@ -16,7 +24,12 @@ const SECTION_RANK = {
  * One analytical measure may become several display rows when its variants
  * belong to different table sections. Dedup inside a section stays on the
  * analytical key. Price of a factual service is attached to the priority
- * section only.
+ * visible section only.
+ *
+ * Visibility (UI projection only):
+ * - required-diagnostics: always keep rows (Да / Нет / прочерк);
+ * - medications: stub — omit;
+ * - every other section: keep only assigned === true.
  *
  * @param {{
  *   measures: import("./types.ts").ProcessedMeasure[],
@@ -34,13 +47,10 @@ export function projectAppointmentTable(input) {
     const clinicalRows = [];
 
     for (const measure of input.measures ?? []) {
-        const sectionGroups = groupVariantsBySection(measure);
-        const prioritySection = sectionGroups[0]?.[0] ?? measure.section ?? "other";
-        const priceOwnedByPriority = measure.price != null;
+        const sectionGroups = groupVariantsByDisplaySection(measure);
 
         for (const [section, variants] of sectionGroups) {
             const lead = variants[0];
-            const isPriority = section === prioritySection;
             clinicalRows.push({
                 id: `kr:${measure.key}:${section}`,
                 serviceId: measure.matchedVisitServiceId ?? lead?.measureId ?? measure.key,
@@ -48,9 +58,8 @@ export function projectAppointmentTable(input) {
                 name: lead?.title || measure.title,
                 assigned: measure.matchedVisitServiceId ? true : null,
                 reasonNotAssigned: MISSING_DATA_LABEL,
-                price: isPriority ? measure.price : null,
-                priceAccountedInSection:
-                    !isPriority && priceOwnedByPriority ? prioritySection : null,
+                price: measure.price,
+                priceAccountedInSection: null,
                 completed: null,
                 isClinicalRecommendation: true,
                 isRequiredByClinicalRecommendation: section === "required-diagnostics",
@@ -63,8 +72,6 @@ export function projectAppointmentTable(input) {
         }
     }
 
-    clinicalRows.sort(compareDisplayRows);
-
     const pricedVisitServiceIds = new Set(
         (input.measures ?? [])
             .filter((measure) => measure.matchedVisitServiceId && measure.price != null)
@@ -72,10 +79,10 @@ export function projectAppointmentTable(input) {
     );
 
     /** @type {import("../../clinicalRecommendations/types.ts").AppointmentTableRow[]} */
-    const rows = clinicalRows.slice();
+    const beyondKrRows = [];
 
     for (const service of input.unmatchedVisitServices ?? []) {
-        rows.push({
+        beyondKrRows.push({
             id: `visit:${service.id}`,
             serviceId: service.serviceId,
             code: service.code,
@@ -88,12 +95,17 @@ export function projectAppointmentTable(input) {
             isClinicalRecommendation: false,
             isRequiredByClinicalRecommendation: false,
             missingMetricsHint: MISSING_DATA_HINT,
-            section: "other",
+            section: "beyond-kr",
             matchedVisitServiceId: service.id,
             variants: [],
             provenance: [],
         });
     }
+
+    const visibleClinical = clinicalRows.filter(isVisibleDisplayRow);
+    const rows = [...visibleClinical, ...beyondKrRows];
+    assignPricesToVisibleRows(rows);
+    rows.sort(compareDisplayRows);
 
     return {
         rows,
@@ -104,6 +116,7 @@ export function projectAppointmentTable(input) {
 
 /**
  * Fallback table from visit services only (API failure / no KR).
+ * Not «Сверх КР» — matching against KR was not possible.
  * @param {import("../../clinicalRecommendations/types.ts").VisitServiceForMatching[]} visitServices
  * @returns {import("../../clinicalRecommendations/types.ts").AppointmentTableRow[]}
  */
@@ -121,7 +134,7 @@ export function projectServicesOnlyTable(visitServices) {
         isClinicalRecommendation: false,
         isRequiredByClinicalRecommendation: false,
         missingMetricsHint: MISSING_DATA_HINT,
-        section: "other",
+        section: "factual-unmatched",
         matchedVisitServiceId: service.id,
         variants: [],
         provenance: [],
@@ -129,19 +142,68 @@ export function projectServicesOnlyTable(visitServices) {
 }
 
 /**
+ * @param {import("../../clinicalRecommendations/types.ts").AppointmentTableRow} row
+ */
+function isVisibleDisplayRow(row) {
+    if (HIDDEN_DISPLAY_SECTIONS.has(row.section)) return false;
+    if (row.section === "required-diagnostics") return true;
+    return row.assigned === true;
+}
+
+/**
+ * Among visible rows that share a factual visit service, show price once
+ * on the highest-priority section. Hidden/filtered rows never keep the price.
+ *
+ * @param {import("../../clinicalRecommendations/types.ts").AppointmentTableRow[]} rows
+ */
+function assignPricesToVisibleRows(rows) {
+    /** @type {Map<string, import("../../clinicalRecommendations/types.ts").AppointmentTableRow[]>} */
+    const byVisitService = new Map();
+
+    for (const row of rows) {
+        if (!row.matchedVisitServiceId) continue;
+        const bucket = byVisitService.get(row.matchedVisitServiceId);
+        if (bucket) bucket.push(row);
+        else byVisitService.set(row.matchedVisitServiceId, [row]);
+    }
+
+    for (const group of byVisitService.values()) {
+        const withPrice = group.filter((row) => row.price != null);
+        if (withPrice.length === 0) continue;
+
+        withPrice.sort(
+            (left, right) =>
+                (SECTION_RANK[left.section] ?? 99) - (SECTION_RANK[right.section] ?? 99)
+        );
+        const owner = withPrice[0];
+        for (const row of group) {
+            if (row === owner) {
+                row.priceAccountedInSection = null;
+                continue;
+            }
+            if (row.price != null) {
+                row.price = null;
+            }
+            row.priceAccountedInSection = owner.section;
+        }
+    }
+}
+
+/**
  * @param {import("./types.ts").ProcessedMeasure} measure
  * @returns {Array<[import("../../clinicalRecommendations/types.ts").ClinicalTableSectionId, import("../../clinicalRecommendations/types.ts").MeasureVariant[]]>}
  */
-function groupVariantsBySection(measure) {
+function groupVariantsByDisplaySection(measure) {
     /** @type {Map<string, import("../../clinicalRecommendations/types.ts").MeasureVariant[]>} */
     const grouped = new Map();
     const variants = measure.variants ?? [];
 
     if (variants.length === 0) {
-        grouped.set(measure.section || "other", []);
+        const section = toDisplaySection(measure.sourceCategoryId || measure.categoryId);
+        grouped.set(section, []);
     } else {
         for (const variant of variants) {
-            const section = toTableSection(variant.categoryId);
+            const section = toDisplaySection(variant.categoryId);
             const bucket = grouped.get(section);
             if (bucket) bucket.push(variant);
             else grouped.set(section, [variant]);
@@ -149,7 +211,8 @@ function groupVariantsBySection(measure) {
     }
 
     return [...grouped.entries()].sort(
-        (left, right) => SECTION_RANK[left[0]] - SECTION_RANK[right[0]]
+        (left, right) =>
+            (SECTION_RANK[left[0]] ?? 99) - (SECTION_RANK[right[0]] ?? 99)
     );
 }
 
@@ -158,7 +221,8 @@ function groupVariantsBySection(measure) {
  * @param {import("../../clinicalRecommendations/types.ts").AppointmentTableRow} right
  */
 function compareDisplayRows(left, right) {
-    const sectionDiff = SECTION_RANK[left.section] - SECTION_RANK[right.section];
+    const sectionDiff =
+        (SECTION_RANK[left.section] ?? 99) - (SECTION_RANK[right.section] ?? 99);
     if (sectionDiff !== 0) return sectionDiff;
     const titleDiff = left.name.localeCompare(right.name, "ru");
     if (titleDiff !== 0) return titleDiff;

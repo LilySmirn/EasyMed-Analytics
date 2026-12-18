@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectAppointmentTable } from "./projectAppointmentTable.js";
+import {
+    projectAppointmentTable,
+    projectServicesOnlyTable,
+} from "./projectAppointmentTable.js";
+import { toDisplaySection, toTableSection } from "../../clinicalRecommendations/classifyMeasure.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
 import { processVisit } from "./processVisit.js";
@@ -139,7 +143,8 @@ test("same service in different sections becomes separate rows", () => {
     );
 
     const clinical = table.rows.filter((row) => row.isClinicalRecommendation);
-    assert.equal(clinical.length, 2);
+    // Unassigned treatment is hidden; required stays.
+    assert.equal(clinical.length, 1);
     assert.equal(clinical[0].section, "required-diagnostics");
     assert.equal(clinical[0].id, "kr:service:code:A02.07.002:required-diagnostics");
     assert.equal(clinical[0].isRequiredByClinicalRecommendation, true);
@@ -147,19 +152,14 @@ test("same service in different sections becomes separate rows", () => {
         clinical[0].variants.map((variant) => variant.measureId),
         ["exam"]
     );
-    assert.equal(clinical[1].section, "other");
-    assert.equal(clinical[1].id, "kr:service:code:A02.07.002:other");
-    assert.equal(clinical[1].isRequiredByClinicalRecommendation, false);
-    assert.deepEqual(
-        clinical[1].variants.map((variant) => variant.measureId),
-        ["treat"]
-    );
     assert.equal(computeRequiredMeasureStats(evaluated.measures).oukr, 1);
     assert.equal(evaluated.measures.length, 1);
+    assert.equal(evaluated.measures[0].variants.length, 2);
 });
 
-test("same service inside one section stays one row and keeps every variant", () => {
-    const { table } = project(
+test("same service inside one section stays one row and keeps every variant when assigned", () => {
+    const visitServices = [service({ id: "visit-prep", code: "A16.07.002", price: "10" })];
+    const { evaluated, table } = project(
         [
             measure({
                 id: "t1",
@@ -182,12 +182,13 @@ test("same service inside one section stays one row and keeps every variant", ()
                 plan: "схема 2",
             }),
         ],
-        []
+        visitServices
     );
 
     const clinical = table.rows.filter((row) => row.isClinicalRecommendation);
     assert.equal(clinical.length, 1);
-    assert.equal(clinical[0].section, "other");
+    assert.equal(clinical[0].section, "treatment");
+    assert.equal(clinical[0].assigned, true);
     assert.deepEqual(
         clinical[0].variants.map((variant) => variant.comment),
         ["первый", "второй"]
@@ -196,6 +197,7 @@ test("same service inside one section stays one row and keeps every variant", ()
         clinical[0].variants.map((variant) => variant.plan),
         ["схема 1", "схема 2"]
     );
+    assert.equal(evaluated.measures[0].variants.length, 2);
 });
 
 test("factual price is shown once and the assignment is not counted twice", () => {
@@ -242,7 +244,7 @@ test("factual price is shown once and the assignment is not counted twice", () =
     assert.equal(priced.length, 1);
     assert.equal(priced[0].section, "required-diagnostics");
     assert.equal(priced[0].price, "250 ₽");
-    const secondary = probeRows.find((row) => row.section === "other");
+    const secondary = probeRows.find((row) => row.section === "treatment");
     assert.equal(secondary.price, null);
     assert.equal(secondary.priceAccountedInSection, "required-diagnostics");
 
@@ -263,7 +265,7 @@ test("factual price is shown once and the assignment is not counted twice", () =
     );
 });
 
-test("unmatched recommendation rows stay, and excel-only services stay in other", () => {
+test("unmatched recommendation rows stay, and excel-only services stay in beyond-kr", () => {
     const { table } = project(
         [
             measure({
@@ -295,7 +297,7 @@ test("unmatched recommendation rows stay, and excel-only services stay in other"
     assert.equal(recommendation.assigned, null);
     assert.equal(recommendation.section, "required-diagnostics");
     assert.ok(excel);
-    assert.equal(excel.section, "other");
+    assert.equal(excel.section, "beyond-kr");
     assert.equal(excel.isClinicalRecommendation, false);
     assert.equal(excel.assigned, true);
     assert.equal(excel.price, "100");
@@ -355,7 +357,7 @@ test("more display rows do not change OUKR or multi-diagnosis dedup", () => {
     assert.equal(processed.oukr, 1);
     assert.equal(processed.matchedRequired, 1);
     assert.equal(clinical.filter((row) => row.section === "required-diagnostics").length, 1);
-    assert.equal(clinical.filter((row) => row.section === "other").length, 1);
+    assert.equal(clinical.filter((row) => row.section === "treatment").length, 1);
     assert.equal(clinical.length, 2);
     assert.equal(table.rows.filter((row) => row.price != null).length, 1);
     assert.equal(
@@ -527,7 +529,7 @@ test("mock rows without variants stay renderable", () => {
             completed: true,
             isClinicalRecommendation: false,
             isRequiredByClinicalRecommendation: false,
-            section: "other",
+            section: "beyond-kr",
         },
     ]);
 
@@ -536,7 +538,376 @@ test("mock rows without variants stay renderable", () => {
     assert.equal(mapped[0].price, "1 850 ₽");
     assert.equal(mapped[0].completed, true);
     assert.equal(mapped[0].section, "required-diagnostics");
-    assert.equal(mapped[1].section, "other");
+    assert.equal(mapped[1].section, "beyond-kr");
     assert.equal(buildConditionView(mapped[0].variants).label, null);
     assert.equal(mapped[0].priceAccountedInSection, null);
+});
+
+test("toDisplaySection maps analytical categories to the seven UI sections", () => {
+    assert.equal(toDisplaySection("required-diagnostics"), "required-diagnostics");
+    assert.equal(toDisplaySection("indicated-diagnostics"), "indicated-diagnostics");
+    assert.equal(toDisplaySection("treatment"), "treatment");
+    assert.equal(toDisplaySection("medications"), "medications");
+    assert.equal(toDisplaySection("vaccination"), "vaccination");
+    assert.equal(toDisplaySection("scales"), "other");
+    assert.equal(toDisplaySection("lifestyle"), "other");
+    assert.equal(toDisplaySection("other"), "other");
+    assert.equal(toDisplaySection("unknown"), "other");
+    // Analytical coarse mapping stays unchanged for OUKR.
+    assert.equal(toTableSection("treatment"), "other");
+    assert.equal(toTableSection("medications"), "other");
+    assert.equal(toTableSection("scales"), "other");
+    assert.equal(toTableSection("required-diagnostics"), "required-diagnostics");
+});
+
+test("display projection keeps section order and filters non-required unassigned rows", () => {
+    const visitServices = [
+        service({
+            id: "ind",
+            code: "A02",
+            name: "Показание",
+            newName: "Показание",
+            price: "10",
+        }),
+        service({
+            id: "treat",
+            code: "A03",
+            name: "Лечение факт",
+            newName: "Лечение факт",
+            price: "20",
+        }),
+        service({
+            id: "scale",
+            code: "A04",
+            name: "Шкала факт",
+            newName: "Шкала факт",
+            price: "30",
+        }),
+        service({
+            id: "extra",
+            code: "Z01",
+            name: "Сверх",
+            newName: "Сверх",
+            price: "40",
+        }),
+    ];
+    const { evaluated, table } = project(
+        [
+            measure({
+                id: "req-yes",
+                title: "Обяз Да",
+                sCode: null,
+                categoryId: "required-diagnostics",
+                isRequired: true,
+            }),
+            measure({
+                id: "req-no",
+                title: "Обяз Нет",
+                sCode: "A01.99",
+                categoryId: "required-diagnostics",
+                isRequired: true,
+            }),
+            measure({
+                id: "ind-yes",
+                title: "Показание",
+                sCode: "A02",
+                categoryId: "indicated-diagnostics",
+            }),
+            measure({
+                id: "ind-no",
+                title: "Показание скрыть",
+                sCode: "A02.99",
+                categoryId: "indicated-diagnostics",
+            }),
+            measure({
+                id: "tr-yes",
+                title: "Лечение факт",
+                sCode: "A03",
+                categoryId: "treatment",
+                source: "treatment",
+            }),
+            measure({
+                id: "tr-no",
+                title: "Лечение скрыть",
+                sCode: "A03.99",
+                categoryId: "treatment",
+                source: "treatment",
+            }),
+            measure({
+                id: "med",
+                title: "Парацетамол",
+                sCode: null,
+                categoryId: "medications",
+                source: "treatment",
+                appointmentType: "drug",
+            }),
+            measure({
+                id: "vac-no",
+                title: "Вакцина скрыть",
+                sCode: "A05.99",
+                categoryId: "vaccination",
+            }),
+            measure({
+                id: "scale-yes",
+                title: "Шкала факт",
+                sCode: "A04",
+                categoryId: "scales",
+            }),
+            measure({
+                id: "life-no",
+                title: "Диета скрыть",
+                sCode: null,
+                categoryId: "lifestyle",
+            }),
+        ],
+        visitServices
+    );
+
+    const sections = table.rows.map((row) => row.section);
+    const order = ["required-diagnostics", "indicated-diagnostics", "treatment", "other", "beyond-kr"];
+    let lastRank = -1;
+    for (const section of sections) {
+        const rank = order.indexOf(section);
+        assert.ok(rank >= lastRank, `section order broken at ${section}`);
+        lastRank = rank;
+    }
+
+    assert.ok(table.rows.some((row) => row.name === "Обяз Да" && row.assigned == null));
+    assert.ok(table.rows.some((row) => row.name === "Обяз Нет" && row.assigned == null));
+    assert.ok(table.rows.some((row) => row.name === "Показание" && row.assigned === true));
+    assert.equal(table.rows.filter((row) => row.name === "Показание скрыть").length, 0);
+    assert.ok(table.rows.some((row) => row.name === "Лечение факт" && row.section === "treatment"));
+    assert.equal(table.rows.filter((row) => row.name === "Лечение скрыть").length, 0);
+    assert.equal(table.rows.filter((row) => row.section === "medications").length, 0);
+    assert.equal(table.rows.filter((row) => row.name === "Парацетамол").length, 0);
+    assert.equal(table.rows.filter((row) => row.section === "vaccination").length, 0);
+    assert.ok(table.rows.some((row) => row.name === "Шкала факт" && row.section === "other"));
+    assert.equal(table.rows.filter((row) => row.name === "Диета скрыть").length, 0);
+    assert.ok(table.rows.some((row) => row.name === "Сверх" && row.section === "beyond-kr"));
+
+    // Analytics still keep medications / unassigned non-required measures.
+    assert.ok(evaluated.measures.some((item) => item.categoryId === "medications"));
+    assert.ok(evaluated.measures.some((item) => item.categoryId === "lifestyle"));
+    assert.equal(computeRequiredMeasureStats(evaluated.measures).oukr, 2);
+});
+
+test("matched service hidden by medications stub does not appear in beyond-kr", () => {
+    const visitServices = [
+        service({
+            id: "drug-svc",
+            code: "X99",
+            name: "Парацетамол",
+            newName: "Парацетамол",
+            price: "55",
+        }),
+    ];
+    const { evaluated, table } = project(
+        [
+            measure({
+                id: "med",
+                title: "Парацетамол",
+                sCode: "X99",
+                categoryId: "medications",
+                source: "treatment",
+                appointmentType: "drug",
+            }),
+        ],
+        visitServices
+    );
+
+    assert.equal(evaluated.unmatchedVisitServices.length, 0);
+    assert.equal(table.rows.filter((row) => row.section === "beyond-kr").length, 0);
+    assert.equal(table.rows.filter((row) => row.section === "medications").length, 0);
+    assert.ok(evaluated.measures.some((item) => item.matchedVisitServiceId === "drug-svc"));
+});
+
+test("price stays on visible sibling when medications stub row is filtered", () => {
+    // Simulate analytics output where the same factual service is linked to both
+    // a medications measure and a treatment measure (independent aggregate keys).
+    const table = projectAppointmentTable({
+        measures: [
+            {
+                key: "med:name:зонд",
+                title: "Зонд",
+                sCode: "A02.07.002",
+                categoryId: "medications",
+                sourceCategoryId: "medications",
+                section: "other",
+                isRequired: false,
+                matchedVisitServiceId: "shared",
+                price: "250",
+                variants: [
+                    {
+                        measureId: "med",
+                        recommendationId: "cr",
+                        recommendationTitle: "КР",
+                        mkbCode: "K02",
+                        ageCategory: "adult",
+                        visitType: "primary",
+                        title: "Зонд",
+                        sCode: "A02.07.002",
+                        smnnCodes: [],
+                        categoryId: "medications",
+                        categoryTitle: "Медикаменты",
+                        isRequired: false,
+                        comment: "",
+                        plan: "",
+                        duration: "",
+                        stage: 1,
+                        source: "treatment",
+                        crDbId: null,
+                        evidenceCode: "",
+                        categoryName: null,
+                        appointmentType: "drug",
+                        ageLabel: null,
+                        groupId: null,
+                        isOfflabel: false,
+                        isStationary: false,
+                    },
+                ],
+                sourceMkbCodes: ["K02"],
+                sourceRecommendationIds: ["cr"],
+            },
+            {
+                key: "service:code:A02.07.002",
+                title: "Зонд",
+                sCode: "A02.07.002",
+                categoryId: "treatment",
+                sourceCategoryId: "treatment",
+                section: "other",
+                isRequired: false,
+                matchedVisitServiceId: "shared",
+                price: "250",
+                variants: [
+                    {
+                        measureId: "treat",
+                        recommendationId: "cr",
+                        recommendationTitle: "КР",
+                        mkbCode: "K02",
+                        ageCategory: "adult",
+                        visitType: "primary",
+                        title: "Зонд",
+                        sCode: "A02.07.002",
+                        smnnCodes: [],
+                        categoryId: "treatment",
+                        categoryTitle: "Лечение",
+                        isRequired: false,
+                        comment: "",
+                        plan: "",
+                        duration: "",
+                        stage: 1,
+                        source: "treatment",
+                        crDbId: null,
+                        evidenceCode: "",
+                        categoryName: null,
+                        appointmentType: null,
+                        ageLabel: null,
+                        groupId: null,
+                        isOfflabel: false,
+                        isStationary: false,
+                    },
+                ],
+                sourceMkbCodes: ["K02"],
+                sourceRecommendationIds: ["cr"],
+            },
+        ],
+        unmatchedVisitServices: [],
+    });
+
+    assert.equal(table.rows.length, 1);
+    assert.equal(table.rows[0].section, "treatment");
+    assert.equal(table.rows[0].price, "250");
+    assert.equal(table.rows[0].priceAccountedInSection, null);
+});
+
+test("projectServicesOnlyTable uses factual-unmatched, not beyond-kr", () => {
+    const rows = projectServicesOnlyTable([
+        service({ id: "s1", name: "Услуга", newName: "Услуга", price: "1" }),
+    ]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].section, "factual-unmatched");
+    assert.equal(rows[0].isClinicalRecommendation, false);
+    assert.equal(rows[0].assigned, true);
+});
+
+test("hides required-diagnostics entirely when the selected KR has no required measures", () => {
+    const { evaluated, table } = project(
+        [
+            measure({
+                id: "tr",
+                title: "Наблюдение",
+                sCode: null,
+                categoryId: "treatment",
+                categoryTitle: "Лечение",
+                source: "treatment",
+            }),
+        ],
+        [
+            service({
+                id: "excel-only",
+                code: "B01",
+                name: "Сверх КР",
+                originalName: "Сверх КР",
+                normalizedName: "сверх кр",
+                newName: "Сверх КР",
+                price: "100",
+            }),
+        ]
+    );
+
+    assert.equal(computeRequiredMeasureStats(evaluated.measures).oukr, 0);
+    assert.equal(
+        table.rows.filter((row) => row.section === "required-diagnostics").length,
+        0
+    );
+    assert.equal(table.rows.filter((row) => row.section === "treatment").length, 0);
+    assert.equal(table.rows.length, 1);
+    assert.equal(table.rows[0].section, "beyond-kr");
+    assert.equal(table.rows[0].name, "Сверх КР");
+});
+
+test("keeps required-diagnostics with only unassigned measures", () => {
+    const { evaluated, table } = project(
+        [
+            measure({
+                id: "req-1",
+                title: "ОАК",
+                sCode: "A01.99.001",
+                categoryId: "required-diagnostics",
+                categoryTitle: "Диагностика обязательная",
+                isRequired: true,
+            }),
+            measure({
+                id: "req-2",
+                title: "Биохимия",
+                sCode: "A01.99.002",
+                categoryId: "required-diagnostics",
+                categoryTitle: "Диагностика обязательная",
+                isRequired: true,
+            }),
+            measure({
+                id: "ind",
+                title: "МРТ скрыть",
+                sCode: "A05.99",
+                categoryId: "indicated-diagnostics",
+            }),
+        ],
+        [
+            service({
+                id: "excel-only",
+                code: "Z01",
+                name: "Сверх",
+                newName: "Сверх",
+                price: "50",
+            }),
+        ]
+    );
+
+    const required = table.rows.filter((row) => row.section === "required-diagnostics");
+    assert.equal(computeRequiredMeasureStats(evaluated.measures).oukr, 2);
+    assert.equal(computeRequiredMeasureStats(evaluated.measures).matchedRequired, 0);
+    assert.equal(required.length, 2);
+    assert.ok(required.every((row) => row.assigned == null));
+    assert.equal(table.rows.filter((row) => row.section === "indicated-diagnostics").length, 0);
+    assert.ok(table.rows.some((row) => row.section === "beyond-kr" && row.name === "Сверх"));
 });

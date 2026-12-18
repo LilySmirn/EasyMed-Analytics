@@ -57,11 +57,41 @@ const DETAIL_COLUMNS: TableColumnSize[] = [
     { width: 132, minWidth: 132 },
 ];
 
+const SECTION_ORDER: ClinicalTableSectionId[] = [
+    "required-diagnostics",
+    "indicated-diagnostics",
+    "treatment",
+    "medications",
+    "vaccination",
+    "other",
+    "beyond-kr",
+    "factual-unmatched",
+];
+
+const SECTION_TITLES: Record<ClinicalTableSectionId, string> = {
+    "required-diagnostics": "Диагностика обязательная",
+    "indicated-diagnostics": "Диагностика по показаниям",
+    treatment: "Лечение",
+    medications: "Медикаменты",
+    vaccination: "Вакцинация",
+    other: "Прочее",
+    "beyond-kr": "Сверх КР",
+    "factual-unmatched": "Услуги из выгрузки",
+};
+
 const PRICE_ACCOUNTED_HINT: Record<ClinicalTableSectionId, string> = {
     "required-diagnostics": "учтена в обязательной диагностике",
     "indicated-diagnostics": "учтена в диагностике по показаниям",
+    treatment: "учтена в лечении",
+    medications: "учтена в медикаментах",
+    vaccination: "учтена в вакцинации",
     other: "учтена в «Прочее»",
+    "beyond-kr": "учтена в «Сверх КР»",
+    "factual-unmatched": "учтена в услугах из выгрузки",
 };
+
+/** Medications are a stub — never render the category header. */
+const HIDDEN_SECTIONS = new Set<ClinicalTableSectionId>(["medications"]);
 
 function resolveSection(item: AppointmentDetail): ClinicalTableSectionId | "legacy-unclassified" {
     if (item.section) return item.section;
@@ -73,7 +103,7 @@ function resolveSection(item: AppointmentDetail): ClinicalTableSectionId | "lega
         return "indicated-diagnostics";
     }
     if (item.isClinicalRecommendation === false) {
-        return "other";
+        return "beyond-kr";
     }
     return "legacy-unclassified";
 }
@@ -101,18 +131,16 @@ export function AppointmentDetailsTable({
             item.isRequiredByClinicalRecommendation != null
     );
 
-    const mandatoryServicesData = data.filter(
-        (item) => resolveSection(item) === "required-diagnostics"
-    );
-    const indicationServicesData = data.filter(
-        (item) => resolveSection(item) === "indicated-diagnostics"
-    );
-    const otherData = data.filter((item) => resolveSection(item) === "other");
-    const unclassifiedData = data.filter(
-        (item) => resolveSection(item) === "legacy-unclassified"
-    );
+    const groups = new Map<ClinicalTableSectionId | "legacy-unclassified", AppointmentDetail[]>();
+    for (const item of data) {
+        const section = resolveSection(item);
+        const bucket = groups.get(section);
+        if (bucket) bucket.push(item);
+        else groups.set(section, [item]);
+    }
 
     const renderGroup = (title: string, groupData: AppointmentDetail[]) => {
+        // Hide empty categories entirely (including required diagnostics with zero measures).
         if (groupData.length === 0) return null;
 
         return (
@@ -155,7 +183,9 @@ export function AppointmentDetailsTable({
                                         "-"
                                     ) : (
                                         <MissingDataValue
-                                            value={d.assigned == null ? null : d.reasonNotAssigned}
+                                            value={
+                                                d.assigned == null ? null : d.reasonNotAssigned
+                                            }
                                         />
                                     )}
                                 </TableCell>
@@ -221,6 +251,8 @@ export function AppointmentDetailsTable({
         );
     };
 
+    const unclassifiedData = groups.get("legacy-unclassified") ?? [];
+
     return (
         <div className="space-y-3">
             {(loadingRecommendations || statusMessage) && (
@@ -257,9 +289,23 @@ export function AppointmentDetailsTable({
                             </TableRow>
                         ) : hasClinicalFlags ? (
                             <>
-                                {renderGroup("Диагностика обязательная", mandatoryServicesData)}
-                                {renderGroup("Диагностика по показаниям", indicationServicesData)}
-                                {renderGroup("Прочее", otherData)}
+                                {SECTION_ORDER.map((sectionId) => {
+                                    if (HIDDEN_SECTIONS.has(sectionId)) return null;
+                                    if (sectionId === "factual-unmatched") return null;
+
+                                    return (
+                                        <React.Fragment key={sectionId}>
+                                            {renderGroup(
+                                                SECTION_TITLES[sectionId],
+                                                groups.get(sectionId) ?? []
+                                            )}
+                                        </React.Fragment>
+                                    );
+                                })}
+                                {renderGroup(
+                                    SECTION_TITLES["factual-unmatched"],
+                                    groups.get("factual-unmatched") ?? []
+                                )}
                                 {renderGroup(
                                     "Услуги из выгрузки (без статуса КР)",
                                     unclassifiedData

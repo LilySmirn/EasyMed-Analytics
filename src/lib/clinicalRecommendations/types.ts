@@ -12,10 +12,28 @@ export type ClinicalMeasureCategoryId =
     | "vaccination"
     | "other";
 
-export type ClinicalTableSectionId =
+/**
+ * Coarse analytical section used by OUKR / measure stats.
+ * Projection remaps categoryId → ClinicalTableSectionId for the UI.
+ */
+export type ClinicalAnalyticalSectionId =
     | "required-diagnostics"
     | "indicated-diagnostics"
     | "other";
+
+/**
+ * UI table sections in display order.
+ * `factual-unmatched` — Excel services when KR is unavailable (not «Сверх КР»).
+ */
+export type ClinicalTableSectionId =
+    | "required-diagnostics"
+    | "indicated-diagnostics"
+    | "treatment"
+    | "medications"
+    | "vaccination"
+    | "other"
+    | "beyond-kr"
+    | "factual-unmatched";
 
 export type ClinicalMeasureSource = "examination" | "treatment";
 

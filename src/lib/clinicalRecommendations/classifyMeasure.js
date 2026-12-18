@@ -104,6 +104,7 @@ export function classifyUpstreamAppointment(appointment, source) {
 }
 
 /**
+ * Coarse analytical section for OUKR / measure stats (unchanged contract).
  * @param {string} categoryId
  * @returns {"required-diagnostics" | "indicated-diagnostics" | "other"}
  */
@@ -111,6 +112,34 @@ export function toTableSection(categoryId) {
     if (categoryId === "required-diagnostics") return "required-diagnostics";
     if (categoryId === "indicated-diagnostics") return "indicated-diagnostics";
     return "other";
+}
+
+/**
+ * UI display section from analytical categoryId.
+ * Does not change categoryId or analytical toTableSection mapping.
+ *
+ * @param {string | null | undefined} categoryId
+ * @returns {import("./types.ts").ClinicalTableSectionId}
+ */
+export function toDisplaySection(categoryId) {
+    switch (categoryId) {
+        case "required-diagnostics":
+            return "required-diagnostics";
+        case "indicated-diagnostics":
+            return "indicated-diagnostics";
+        case "treatment":
+            return "treatment";
+        case "medications":
+            return "medications";
+        case "vaccination":
+            return "vaccination";
+        case "scales":
+        case "lifestyle":
+        case "other":
+            return "other";
+        default:
+            return "other";
+    }
 }
 
 /**

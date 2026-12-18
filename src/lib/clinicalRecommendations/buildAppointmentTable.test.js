@@ -136,7 +136,8 @@ test("shows the same service in each section and keeps every variant", () => {
 
     const required = result.rows.filter((row) => row.section === "required-diagnostics");
     const indicated = result.rows.filter((row) => row.section === "indicated-diagnostics");
-    const other = result.rows.filter((row) => row.section === "other");
+    const treatment = result.rows.filter((row) => row.section === "treatment");
+    const beyondKr = result.rows.filter((row) => row.section === "beyond-kr");
     const evaluated = evaluateMeasures({
         visitServices,
         selectedByMkb: [
@@ -219,10 +220,12 @@ test("shows the same service in each section and keeps every variant", () => {
     assert.equal(indicated[0].variants[0].comment, "по показаниям");
     assert.equal(indicated[0].completed, null);
 
-    assert.ok(other.some((row) => row.name === "Лечение" && row.assigned == null));
-    assert.ok(other.some((row) => row.name === "Вне КР" && row.assigned === true && row.price === "100"));
+    // Unassigned treatment is hidden in the UI projection; analytics still keep it.
+    assert.equal(treatment.length, 0);
+    assert.ok(evaluated.measures.some((item) => item.categoryId === "treatment"));
+    assert.ok(beyondKr.some((row) => row.name === "Вне КР" && row.assigned === true && row.price === "100"));
     assert.equal(
-        other.filter((row) => row.name === "Общий анализ крови").length,
+        beyondKr.filter((row) => row.name === "Общий анализ крови").length,
         0
     );
     assert.equal(result.rows.filter((row) => row.price != null).length, 2);
@@ -268,17 +271,10 @@ test("does not merge medication and treatment with the same title", () => {
         ],
     });
 
-    const rows = result.rows.filter((row) => row.isClinicalRecommendation);
-    assert.equal(rows.length, 2);
-    const med = rows.find((row) => row.variants[0].categoryId === "medications");
-    const treatment = rows.find((row) => row.variants[0].categoryId === "treatment");
-    assert.ok(med);
-    assert.ok(treatment);
-    assert.equal(treatment.variants[0].plan, "перевод на ПОАК");
-});
+    // Medications stub + unassigned treatment are hidden in UI projection.
+    assert.equal(result.rows.filter((row) => row.isClinicalRecommendation).length, 0);
 
-test("aggregates same medication with dosage variants and keeps clinical fields", () => {
-    const result = buildAppointmentTable({
+    const evaluated = evaluateMeasures({
         visitServices: [],
         selectedByMkb: [
             {
@@ -296,130 +292,175 @@ test("aggregates same medication with dosage variants and keeps clinical fields"
                     dateReview: "—",
                     measures: [
                         measure({
-                            id: "a1",
-                            title: "Апиксабан",
+                            id: "med-1",
+                            title: "Антикоагулянтная терапия",
                             categoryId: "medications",
                             appointmentType: "drug",
                             source: "treatment",
-                            smnnCodes: ["smnn-a", "smnn-b"],
-                            plan: "5 мг 2 раза в сутки",
-                            comment: "стандарт",
+                            comment: "как препарат",
                         }),
                         measure({
-                            id: "a2",
-                            title: "Апиксабан",
-                            categoryId: "medications",
-                            appointmentType: "drug",
+                            id: "tr-1",
+                            title: "антикоагулянтная терапия",
+                            categoryId: "treatment",
                             source: "treatment",
-                            smnnCodes: ["smnn-a", "smnn-b"],
-                            plan: null,
-                            duration: "не менее 3 недель",
-                            comment: "перед кардиоверсией",
-                        }),
-                        measure({
-                            id: "a3",
-                            title: "Апиксабан",
-                            categoryId: "medications",
-                            appointmentType: "drug",
-                            source: "treatment",
-                            smnnCodes: [],
-                            comment: "без SMNN в источнике",
+                            plan: "перевод на ПОАК",
+                            duration: "не менее 4 недель",
                         }),
                     ],
                 }),
             },
         ],
     });
+    assert.equal(evaluated.measures.length, 2);
+    assert.ok(evaluated.measures.some((item) => item.categoryId === "medications"));
+    assert.ok(evaluated.measures.some((item) => item.categoryId === "treatment"));
+});
 
-    const rows = result.rows.filter((row) => row.isClinicalRecommendation);
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].variants.length, 3);
-    assert.ok(rows[0].variants.some((item) => item.plan === "5 мг 2 раза в сутки"));
-    assert.ok(rows[0].variants.some((item) => item.duration === "не менее 3 недель"));
-    assert.ok(rows[0].variants.some((item) => item.smnnCodes.length === 0));
+test("aggregates same medication with dosage variants in analytics (UI stub hides them)", () => {
+    const measures = [
+        measure({
+            id: "a1",
+            title: "Апиксабан",
+            categoryId: "medications",
+            appointmentType: "drug",
+            source: "treatment",
+            smnnCodes: ["smnn-a", "smnn-b"],
+            plan: "5 мг 2 раза в сутки",
+            comment: "стандарт",
+        }),
+        measure({
+            id: "a2",
+            title: "Апиксабан",
+            categoryId: "medications",
+            appointmentType: "drug",
+            source: "treatment",
+            smnnCodes: ["smnn-a", "smnn-b"],
+            plan: null,
+            duration: "не менее 3 недель",
+            comment: "перед кардиоверсией",
+        }),
+        measure({
+            id: "a3",
+            title: "Апиксабан",
+            categoryId: "medications",
+            appointmentType: "drug",
+            source: "treatment",
+            smnnCodes: [],
+            comment: "без SMNN в источнике",
+        }),
+    ];
+    const selectedByMkb = [
+        {
+            mkbCode: "I48.0",
+            selection: selected({
+                id: "cr-1",
+                title: "КР",
+                mkbCode: "I48.0",
+                ageCategory: "adult",
+                visitType: "repeat",
+                status: "ok",
+                source: "minzdrav",
+                mkbCodes: ["I48.0"],
+                dateApprovement: "—",
+                dateReview: "—",
+                measures,
+            }),
+        },
+    ];
+    const evaluated = evaluateMeasures({ visitServices: [], selectedByMkb });
+    const result = buildAppointmentTable({ visitServices: [], selectedByMkb });
+
+    assert.equal(evaluated.measures.length, 1);
+    assert.equal(evaluated.measures[0].variants.length, 3);
+    assert.ok(evaluated.measures[0].variants.some((item) => item.plan === "5 мг 2 раза в сутки"));
+    assert.ok(evaluated.measures[0].variants.some((item) => item.duration === "не менее 3 недель"));
+    assert.ok(evaluated.measures[0].variants.some((item) => item.smnnCodes.length === 0));
+    assert.equal(result.rows.filter((row) => row.isClinicalRecommendation).length, 0);
 });
 
 test("does not merge medications with conflicting non-empty SMNN sets", () => {
-    const result = buildAppointmentTable({
-        visitServices: [],
-        selectedByMkb: [
-            {
+    const measures = [
+        measure({
+            id: "x1",
+            title: "Препарат X",
+            categoryId: "medications",
+            source: "treatment",
+            smnnCodes: ["smnn-1"],
+        }),
+        measure({
+            id: "x2",
+            title: "Препарат X",
+            categoryId: "medications",
+            source: "treatment",
+            smnnCodes: ["smnn-2"],
+        }),
+    ];
+    const selectedByMkb = [
+        {
+            mkbCode: "I48.0",
+            selection: selected({
+                id: "cr-1",
+                title: "КР",
                 mkbCode: "I48.0",
-                selection: selected({
-                    id: "cr-1",
-                    title: "КР",
-                    mkbCode: "I48.0",
-                    ageCategory: "adult",
-                    visitType: "repeat",
-                    status: "ok",
-                    source: "minzdrav",
-                    mkbCodes: ["I48.0"],
-                    dateApprovement: "—",
-                    dateReview: "—",
-                    measures: [
-                        measure({
-                            id: "x1",
-                            title: "Препарат X",
-                            categoryId: "medications",
-                            source: "treatment",
-                            smnnCodes: ["smnn-1"],
-                        }),
-                        measure({
-                            id: "x2",
-                            title: "Препарат X",
-                            categoryId: "medications",
-                            source: "treatment",
-                            smnnCodes: ["smnn-2"],
-                        }),
-                    ],
-                }),
-            },
-        ],
-    });
+                ageCategory: "adult",
+                visitType: "repeat",
+                status: "ok",
+                source: "minzdrav",
+                mkbCodes: ["I48.0"],
+                dateApprovement: "—",
+                dateReview: "—",
+                measures,
+            }),
+        },
+    ];
+    const evaluated = evaluateMeasures({ visitServices: [], selectedByMkb });
+    const result = buildAppointmentTable({ visitServices: [], selectedByMkb });
 
-    const rows = result.rows.filter((row) => row.isClinicalRecommendation);
-    assert.equal(rows.length, 2);
+    assert.equal(evaluated.measures.length, 2);
+    assert.equal(result.rows.filter((row) => row.isClinicalRecommendation).length, 0);
 });
 
 test("does not merge different medication names even with same S_CODE", () => {
-    const result = buildAppointmentTable({
-        visitServices: [],
-        selectedByMkb: [
-            {
+    const measures = [
+        measure({
+            id: "d1",
+            title: "Препарат А",
+            sCode: "X01",
+            categoryId: "medications",
+            source: "treatment",
+        }),
+        measure({
+            id: "d2",
+            title: "Препарат Б",
+            sCode: "X01",
+            categoryId: "medications",
+            source: "treatment",
+        }),
+    ];
+    const selectedByMkb = [
+        {
+            mkbCode: "I48.0",
+            selection: selected({
+                id: "cr-1",
+                title: "КР",
                 mkbCode: "I48.0",
-                selection: selected({
-                    id: "cr-1",
-                    title: "КР",
-                    mkbCode: "I48.0",
-                    ageCategory: "adult",
-                    visitType: "repeat",
-                    status: "ok",
-                    source: "minzdrav",
-                    mkbCodes: ["I48.0"],
-                    dateApprovement: "—",
-                    dateReview: "—",
-                    measures: [
-                        measure({
-                            id: "d1",
-                            title: "Препарат А",
-                            sCode: "X01",
-                            categoryId: "medications",
-                            source: "treatment",
-                        }),
-                        measure({
-                            id: "d2",
-                            title: "Препарат Б",
-                            sCode: "X01",
-                            categoryId: "medications",
-                            source: "treatment",
-                        }),
-                    ],
-                }),
-            },
-        ],
-    });
+                ageCategory: "adult",
+                visitType: "repeat",
+                status: "ok",
+                source: "minzdrav",
+                mkbCodes: ["I48.0"],
+                dateApprovement: "—",
+                dateReview: "—",
+                measures,
+            }),
+        },
+    ];
+    const evaluated = evaluateMeasures({ visitServices: [], selectedByMkb });
+    const result = buildAppointmentTable({ visitServices: [], selectedByMkb });
 
-    assert.equal(result.rows.filter((row) => row.isClinicalRecommendation).length, 2);
+    assert.equal(evaluated.measures.length, 2);
+    assert.equal(result.rows.filter((row) => row.isClinicalRecommendation).length, 0);
 });
 
 test("keeps unresolved MKB metadata without inventing a selection", () => {
@@ -522,23 +563,16 @@ test("renders full KR measure list when selected via fallback with zero matches"
     });
 
     const krRows = result.rows.filter((row) => row.isClinicalRecommendation);
-    const otherRows = result.rows.filter((row) => !row.isClinicalRecommendation);
+    const beyondKr = result.rows.filter((row) => row.section === "beyond-kr");
 
     assert.equal(result.unresolvedMkb.length, 0);
-    assert.equal(krRows.length, 3);
-    assert.ok(krRows.every((row) => row.assigned === null));
-    assert.equal(
-        krRows.filter((row) => row.section === "required-diagnostics").length,
-        1
-    );
-    assert.equal(
-        krRows.filter((row) => row.section === "indicated-diagnostics").length,
-        1
-    );
-    assert.equal(krRows.filter((row) => row.section === "other").length, 1);
-    assert.equal(otherRows.length, 1);
-    assert.equal(otherRows[0].assigned, true);
-    assert.equal(otherRows[0].name, "Фактическая услуга");
+    // Only required diagnostics stay when unassigned; indicated/meds are hidden.
+    assert.equal(krRows.length, 1);
+    assert.equal(krRows[0].section, "required-diagnostics");
+    assert.equal(krRows[0].assigned, null);
+    assert.equal(beyondKr.length, 1);
+    assert.equal(beyondKr[0].assigned, true);
+    assert.equal(beyondKr[0].name, "Фактическая услуга");
 });
 
 test("does not duplicate visit service price across aggregated rows", () => {

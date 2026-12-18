@@ -1,6 +1,6 @@
 import type {
+    ClinicalAnalyticalSectionId,
     ClinicalMeasureCategoryId,
-    ClinicalTableSectionId,
     MeasureVariant,
     RecommendationFallbackReason,
     RecommendationSelectionResult,
@@ -58,7 +58,7 @@ export type ProcessedMeasure = {
     categoryId: ClinicalMeasureCategoryId;
     /** Original category before UI section projection. */
     sourceCategoryId: ClinicalMeasureCategoryId;
-    section: ClinicalTableSectionId;
+    section: ClinicalAnalyticalSectionId;
     isRequired: boolean;
     matchedVisitServiceId: string | null;
     price: string | null;
