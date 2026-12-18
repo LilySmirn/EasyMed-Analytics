@@ -203,6 +203,9 @@ function buildStatusMessage(input: {
 }
 
 export default function AppointmentDetailsPage({ params }: AppointmentDetailsPageProps) {
+    // Dynamic segment may arrive URL-encoded (e.g. org2%3A936191); API item ids are decoded.
+    const appointmentId = decodeURIComponent(params.id);
+
     const [data, setData] = useState<AppointmentDetail[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -226,9 +229,8 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     // Load appointment details only when the appointment id changes.
     // Navigation query updates (doctor id via router.replace) must not refetch.
     useEffect(() => {
-        if (!params.id) return;
+        if (!appointmentId) return;
 
-        const appointmentId = params.id;
         const requestId = ++detailsRequestIdRef.current;
         loadedAppointmentIdRef.current = appointmentId;
 
@@ -310,11 +312,11 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 detailsRequestIdRef.current += 1;
             }
         };
-    }, [params.id]);
+    }, [appointmentId]);
 
     useEffect(() => {
-        setCurrentId(params.id);
-    }, [params.id, setCurrentId]);
+        setCurrentId(appointmentId);
+    }, [appointmentId, setCurrentId]);
 
     useEffect(() => {
         if (queryDoctorId) {
@@ -327,7 +329,6 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
             return;
         }
 
-        const appointmentId = params.id;
         let cancelled = false;
 
         const resolveDoctorId = async () => {
@@ -356,13 +357,12 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
         return () => {
             cancelled = true;
         };
-    }, [dataSource, params.id, queryDoctorId]);
+    }, [appointmentId, dataSource, queryDoctorId]);
 
     useEffect(() => {
         if (!doctorId || !filtersReady) return;
 
         const activeDoctorId = doctorId;
-        const appointmentId = params.id;
 
         if (!queryDoctorId) {
             const query = new URLSearchParams({ id: activeDoctorId });
@@ -435,19 +435,19 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
             cancelled = true;
         };
     }, [
+        appointmentId,
         dateRange,
         doctorId,
         filters,
         filtersReady,
         nosologyId,
-        params.id,
         queryDoctorId,
         router,
         setItems,
         specialty,
     ]);
 
-    if (!params.id) return <div className="px-4 py-6 sm:px-6 lg:px-4">Не указан ID приёма</div>;
+    if (!appointmentId) return <div className="px-4 py-6 sm:px-6 lg:px-4">Не указан ID приёма</div>;
     if (loading) return <div className="px-4 py-6 sm:px-6 lg:px-4">Загрузка...</div>;
 
     return (
@@ -456,7 +456,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                 <div className="flex items-center gap-2">
                     <BackButton />
                     <div className="flex w-full items-center justify-between gap-3">
-                        <h1 className="text-2xl font-bold">{appointmentLabel ?? `Приём №${params.id}`}</h1>
+                        <h1 className="text-2xl font-bold">{appointmentLabel ?? `Приём №${appointmentId}`}</h1>
                         {guidelinesUrl && (
                             <a
                                 href={guidelinesUrl}
