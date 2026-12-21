@@ -64,6 +64,9 @@ export async function GET(request: Request) {
                     error: group.coverage.error,
                     pending: group.coverage.pending,
                     fallback: group.coverage.fallback,
+                    calculated: group.coverage.calculated,
+                    incomplete: group.coverage.incomplete,
+                    grain: group.coverage.grain,
                 },
                 assignedOUKRAvg: toFiniteOrNull(group.metrics[METRIC_OUKR_ASSIGNABILITY]),
             };

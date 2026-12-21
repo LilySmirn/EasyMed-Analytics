@@ -15,6 +15,9 @@ export type AnalyticalDisplayCoverage = {
     error?: number;
     pending?: number;
     fallback?: number;
+    calculated?: number;
+    incomplete?: number;
+    grain?: "visit" | "visit-mkb";
 };
 
 export type AnalyticalDisplayResult = {
@@ -27,10 +30,19 @@ export function normalizeAnalyticalDisplayStatus(
     status: AnalyticalDisplayStatus
 ): "ok" | "pending" | "partial" | "missing-kr" | "error" | null;
 
+export function calculatedCoverageCount(
+    coverage: AnalyticalDisplayCoverage | null | undefined
+): number | null;
+
+export function isCoverageIncomplete(
+    coverage: AnalyticalDisplayCoverage | null | undefined
+): boolean;
+
 export function formatAnalyticalMetricDisplay(input: {
     value: number | null | undefined;
     status?: AnalyticalDisplayStatus;
     coverage?: AnalyticalDisplayCoverage | null;
     kind: "count" | "percent";
     pendingLabel?: string;
+    subject?: string;
 }): AnalyticalDisplayResult;

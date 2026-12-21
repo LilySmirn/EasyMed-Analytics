@@ -9,6 +9,7 @@ import type {
     ProcessedVisit,
     ProcessedVisitMkb,
 } from "@/lib/analytics/process/types";
+import { unmatchedAssignmentsAcrossSelectedKr } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 import type { AnalyticalVisit } from "@/lib/analytics/types";
 import type { ClinicalRecommendationCandidate } from "@/lib/clinicalRecommendations/types";
 
@@ -352,7 +353,10 @@ export function hydrateVisit(
         },
         diagnoses,
         measures: rolled.measures,
-        unmatchedVisitServices: rolled.unmatchedVisitServices,
+        unmatchedVisitServices:
+            record.status === "ok"
+                ? unmatchedAssignmentsAcrossSelectedKr(visit.services ?? [], diagnoses)
+                : rolled.unmatchedVisitServices,
         status: record.status,
         coverage: record.coverage,
         metrics: record.metrics,

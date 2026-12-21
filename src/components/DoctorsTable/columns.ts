@@ -1,6 +1,7 @@
 import type { TableColumnSize } from "@/components/Table";
 import { Doctor } from "./DoctorsTable";
 import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
+import { ASSIGNED_BEYOND_KR_HINT } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 
 export type ColumnConfig = TableColumnSize & {
     label: string;
@@ -21,7 +22,7 @@ export const qualityColumns: ColumnConfig[] = [
     { label: "ОУКР", key: "requiredKR", sortable: true, width: 84, minWidth: 84, align: "center" },
     { label: "Средняя назначаемость ОУКР", key: "assignedOUKRAvg", sortable: true, color: true, width: 152, minWidth: 152, align: "center" },
     { label: "Выполнено пациентами", key: "servicesCompletedPercent", sortable: true, color: true, width: 132, minWidth: 132, align: "center" },
-    { label: "Назначено сверх КР", key: "overKR", sortable: true, width: 132, minWidth: 132, align: "center" },
+    { label: "Назначено сверх КР", key: "overKR", sortable: true, width: 132, minWidth: 132, align: "center", title: ASSIGNED_BEYOND_KR_HINT },
     { label: "Назначено всего услуг", key: "totalServices", sortable: true, width: 132, minWidth: 132, align: "center" },
     { label: "Ср. назначаемость на прием", key: "avgServicesPerVisit", sortable: true, width: 150, minWidth: 150, align: "center" },
     { label: "Приемов без назначений", key: "noServices", sortable: true, width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },

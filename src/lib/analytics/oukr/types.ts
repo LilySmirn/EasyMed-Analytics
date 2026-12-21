@@ -48,6 +48,9 @@ export type OukrNosologyMetric = {
         error: number;
         pending: number;
         fallback: number;
+        calculated?: number;
+        incomplete?: number;
+        grain?: "visit" | "visit-mkb";
     };
     /** Arithmetic mean of individual appointmentOukrPercent values. */
     assignedOUKRAvg: number | null;

@@ -32,7 +32,12 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
         if (!group) return row;
         const fields = readOukrFields(group);
         const status = normalizeAnalyticalDisplayStatus(fields.status);
-        if (status === "pending" && fields.oukr == null && fields.assignability == null) {
+        if (
+            status === "pending" &&
+            fields.oukr == null &&
+            fields.assignability == null &&
+            fields.assignedBeyondKr == null
+        ) {
             return {
                 ...row,
                 oukrStatus: "pending",
@@ -44,6 +49,7 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
             requiredKR: fields.oukr,
             assignedOUKRAvg: fields.assignability,
             avgOUKRAssign: fields.assignability,
+            overKR: fields.assignedBeyondKr,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -58,6 +64,7 @@ function finalizeUnresolvedSpecialtyOukr(rows: Specialty[]): Specialty[] {
             requiredKR: null,
             assignedOUKRAvg: null,
             avgOUKRAssign: null,
+            overKR: null,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };
@@ -95,7 +102,6 @@ export default function SpecialtiesPage() {
                         dateRange,
                         groupBy: "specialty",
                         grain: "visit",
-                        responseKeys: data.map((row) => row.id),
                         onChunk: (payload) => {
                             if (cancelled || requestId !== requestIdRef.current) return;
                             setSpecialties((prev) => mergeSpecialtyOukr(prev, payload.groups));

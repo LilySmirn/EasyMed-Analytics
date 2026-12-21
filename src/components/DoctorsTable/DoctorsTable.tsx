@@ -108,6 +108,19 @@ export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
             );
         }
 
+        if (col.key === "overKR") {
+            return (
+                <AnalyticalMetricValue
+                    value={row.overKR}
+                    status={row.oukrStatus}
+                    coverage={row.oukrCoverage}
+                    kind="count"
+                    pendingLabel="Расчёт назначений сверх КР…"
+                    subject="Назначено сверх КР"
+                />
+            );
+        }
+
         const value = row[col.key];
 
         if (value == null || value === "") {

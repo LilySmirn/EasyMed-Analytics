@@ -112,6 +112,19 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
             );
         }
 
+        if (col.key === "overKR") {
+            return (
+                <AnalyticalMetricValue
+                    value={item.overKR}
+                    status={item.oukrStatus}
+                    coverage={item.oukrCoverage}
+                    kind="count"
+                    pendingLabel="Расчёт назначений сверх КР…"
+                    subject="Назначено сверх КР"
+                />
+            );
+        }
+
         const value = item[col.key];
 
         if (value == null || value === "") {

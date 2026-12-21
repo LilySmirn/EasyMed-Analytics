@@ -7,7 +7,7 @@
 export const PROCESS_ALGORITHM_VERSION = "process-v2";
 
 /** Registered metric formulas that affect individual / aggregate values. */
-export const FORMULA_VERSION = "formulas-v1";
+export const FORMULA_VERSION = "formulas-v2";
 
 /** On-disk / in-memory cache record shape for processed visits. */
 export const CACHE_STRUCTURE_VERSION = "cache-v3";

@@ -6,6 +6,11 @@ import {
     METRIC_OUKR,
     METRIC_OUKR_ASSIGNABILITY,
 } from "@/lib/analytics/metrics/definitions/oukr.js";
+import { METRIC_ASSIGNED_BEYOND_KR } from "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
+import {
+    computeAssignedBeyondKr,
+    unmatchedAssignmentsAcrossSelectedKr,
+} from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 import { rollupMeasuresFromMatchPairs } from "@/lib/analytics/process/buildMeasuresFromMatchPairs.js";
 import { computeRequiredMeasureStats } from "@/lib/analytics/process/measureStats.js";
 import { processVisit } from "@/lib/analytics/process/processVisit.js";
@@ -331,11 +336,29 @@ function buildVisitFromCompactDiagnoses(
 
     const visitKrMetricsReady = status === "ok";
     const stats = computeRequiredMeasureStats(rolled.measures);
+    const unmatchedVisitServices = visitKrMetricsReady
+        ? unmatchedAssignmentsAcrossSelectedKr(
+              visit.services ?? [],
+              diagnosisRecords.map((item) => ({
+                  status: item.status,
+                  unmatchedVisitServiceIds: item.unmatchedVisitServiceIds,
+              }))
+          )
+        : rolled.unmatchedVisitServices;
     const metrics = {
         [METRIC_OUKR]: visitKrMetricsReady ? stats.oukr : null,
         [METRIC_MATCHED_REQUIRED]: visitKrMetricsReady ? stats.matchedRequired : null,
         [METRIC_OUKR_ASSIGNABILITY]: visitKrMetricsReady
             ? computeAppointmentOukrPercent(stats.matchedRequired, stats.oukr)
+            : null,
+        [METRIC_ASSIGNED_BEYOND_KR]: visitKrMetricsReady
+            ? computeAssignedBeyondKr({
+                  status: "ok",
+                  unmatchedVisitServices,
+                  measures: rolled.measures,
+                  diagnoses: diagnosisRecords,
+                  source: { services: visit.services ?? [] },
+              })
             : null,
     };
 
@@ -371,7 +394,7 @@ function buildVisitFromCompactDiagnoses(
             error: item.error ?? null,
         })),
         measures: rolled.measures,
-        unmatchedVisitServices: rolled.unmatchedVisitServices,
+        unmatchedVisitServices,
         status,
         coverage,
         metrics,

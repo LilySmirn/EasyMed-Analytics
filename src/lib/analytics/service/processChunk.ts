@@ -42,6 +42,7 @@ import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText";
 /** Ensure test metric is registered when service loads. */
 import "@/lib/analytics/service/visitCountMetric.js";
 import "@/lib/analytics/metrics/definitions/assignments.js";
+import "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 
 export type ProcessAnalyticsChunkInput = AnalyticalQuery & {
     source: AnalyticalVisitSource;
@@ -312,7 +313,7 @@ async function runChunk(options: {
                 return cached?.processed ?? null;
             },
         }),
-        { groupBy, metrics: metricIds }
+        { groupBy, metrics: metricIds, grain }
     );
 
     let krReady = 0;

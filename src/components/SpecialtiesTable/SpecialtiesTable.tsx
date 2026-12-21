@@ -105,6 +105,19 @@ export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
             );
         }
 
+        if (col.key === "overKR") {
+            return (
+                <AnalyticalMetricValue
+                    value={spec.overKR}
+                    status={spec.oukrStatus}
+                    coverage={spec.oukrCoverage}
+                    kind="count"
+                    pendingLabel="Расчёт назначений сверх КР…"
+                    subject="Назначено сверх КР"
+                />
+            );
+        }
+
         const value = spec[col.key];
 
         if (value == null || value === "") {

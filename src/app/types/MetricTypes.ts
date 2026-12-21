@@ -40,6 +40,8 @@ export type MetricCardData = {
      * When set together with planDisplay, replaces the fact%/plan number row.
      */
     factDisplay?: string;
+    /** Tooltip for the fact value (incomplete OUKR coverage, etc.). */
+    factHint?: string;
     /** Plan-side label; use "—" when plan is unavailable. */
     planDisplay?: string;
     /** Card has no source data in the current export. */

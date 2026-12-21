@@ -8,6 +8,7 @@ type MetricBarProps = {
     unit?: string;
     description?: string;
     factDisplay?: string;
+    factHint?: string;
     planDisplay?: string;
 };
 
@@ -24,6 +25,7 @@ export function MetricBar({
     centralValueOnly = false,
     unit,
     factDisplay,
+    factHint,
     planDisplay,
 }: MetricBarProps) {
     const factCount = total ? Math.round((metric.value / 100) * total) : metric.value;
@@ -41,7 +43,7 @@ export function MetricBar({
                 <div className="text-center font-bold text-[27px] mb-[0.225rem]">{centralValue}</div>
             ) : hasExplicitPlanRow ? (
                 <div className="flex justify-between font-bold text-[27px] mb-[0.225rem]">
-                    <span>{factDisplay ?? ""}</span>
+                    <span title={factHint}>{factDisplay ?? ""}</span>
                     <span>{planDisplay ?? ""}</span>
                 </div>
             ) : total ? (

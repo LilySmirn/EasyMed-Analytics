@@ -16,6 +16,10 @@ import {
     METRIC_VISITS_WITHOUT_ASSIGNMENTS,
     registerAssignmentMetrics,
 } from "./definitions/assignments.js";
+import {
+    METRIC_ASSIGNED_BEYOND_KR,
+    registerAssignedBeyondKrMetric,
+} from "./definitions/assignedBeyondKr.js";
 
 test("default registry contains OUKR metrics", () => {
     registerOukrMetrics();
@@ -55,6 +59,17 @@ test("assignment metrics register without clinicalRecommendations", () => {
         aggregateMetricValues(METRIC_AVG_ASSIGNMENTS_PER_VISIT, [2, 0, 3, 1]),
         1.5
     );
+});
+
+test("assigned beyond KR registers as a KR-dependent sum metric", () => {
+    registerAssignedBeyondKrMetric();
+    assert.equal(metricRegistry.has(METRIC_ASSIGNED_BEYOND_KR), true);
+    assert.equal(metricRegistry.get(METRIC_ASSIGNED_BEYOND_KR).aggregation, "sum");
+    assert.equal(
+        metricRegistry.get(METRIC_ASSIGNED_BEYOND_KR).requires.includes("clinicalRecommendations"),
+        true
+    );
+    assert.equal(aggregateMetricValues(METRIC_ASSIGNED_BEYOND_KR, [2, 0, null, 1]), 3);
 });
 
 test("aggregateMetricValues uses mean for assignability and sum for oukr", () => {

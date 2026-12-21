@@ -22,6 +22,7 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
         unit,
         description,
         factDisplay,
+        factHint,
         planDisplay,
     } = cardData;
 
@@ -82,6 +83,7 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                         centralValueOnly={centralValueOnly}
                         unit={unit}
                         factDisplay={factDisplay}
+                        factHint={factHint}
                         planDisplay={planDisplay}
                     />
                 )}

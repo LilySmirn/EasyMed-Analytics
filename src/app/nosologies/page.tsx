@@ -44,6 +44,7 @@ function mergeOukrMetrics(rows: Nosology[], groups: AnalyticalGroupRow[]): Nosol
             oukrStatus: mapGroupStatus(fields.status),
             oukrCoverage: fields.coverage,
             assignedOUKRAvg: fields.assignability,
+            overKR: fields.assignedBeyondKr,
         };
     });
 }
@@ -57,6 +58,7 @@ function finalizeUnresolvedOukr(rows: Nosology[]): Nosology[] {
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
             assignedOUKRAvg: null,
+            overKR: null,
         };
     });
 }

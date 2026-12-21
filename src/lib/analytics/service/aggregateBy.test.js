@@ -15,6 +15,7 @@ import {
     METRIC_AVG_ASSIGNMENTS_PER_VISIT,
     METRIC_VISITS_WITHOUT_ASSIGNMENTS,
 } from "../metrics/definitions/assignments.js";
+import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
 
 function visit(overrides = {}) {
     return {
@@ -362,4 +363,206 @@ test("assignment metrics stay available while KR units are pending", () => {
     assert.equal(rows[0].metrics[METRIC_OUKR], null);
     assert.equal(rows[0].metrics[METRIC_ASSIGNED_TOTAL], 1);
     assert.equal(rows[0].status, "pending");
+    assert.equal(rows[0].metricStatuses?.[METRIC_ASSIGNED_TOTAL], "ok");
+    assert.equal(rows[0].metricStatuses?.[METRIC_OUKR], "pending");
+});
+
+function visitUnit(visitId, status, metrics = {}) {
+    return {
+        visitId,
+        status,
+        metrics,
+        oukr: metrics[METRIC_OUKR] ?? null,
+        matchedRequired: metrics[METRIC_OUKR] ?? null,
+        appointmentOukrPercent: metrics[METRIC_OUKR_ASSIGNABILITY] ?? null,
+        diagnoses: [],
+        measures: [],
+        unmatchedVisitServices: [],
+        coverage: {
+            diagnosesTotal: 1,
+            diagnosesReady: status === "pending" ? 0 : 1,
+            diagnosesPending: status === "pending" ? 1 : 0,
+            diagnosesMissingKr: status === "missing-kr" ? 1 : 0,
+            diagnosesError: status === "error" ? 1 : 0,
+            fallback: 0,
+        },
+        availability: [],
+        visitType: "primary",
+        source: {
+            dateIso: null,
+            employeeId: null,
+            organizationKey: null,
+            specialty: null,
+            services: [],
+            mkbCodes: [],
+        },
+    };
+}
+
+test("complete KR coverage marks the group ok and counts calculated units", () => {
+    const visits = [visit({ id: "a" }), visit({ id: "b" })];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) =>
+            visitUnit(visitId, "ok", {
+                [METRIC_OUKR]: 2,
+                [METRIC_ASSIGNED_BEYOND_KR]: 0,
+            }),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [METRIC_OUKR, METRIC_ASSIGNED_BEYOND_KR],
+        grain: "visit",
+    });
+    assert.equal(rows[0].status, "ok");
+    assert.equal(rows[0].coverage.calculated, 2);
+    assert.equal(rows[0].coverage.pending, 0);
+    assert.equal(rows[0].metrics[METRIC_OUKR], 4);
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_BEYOND_KR], 0);
+});
+
+test("missing KR after processing stays partial and does not block completion", () => {
+    const visits = [
+        visit({ id: "ok-1", specialty: "Ортопед" }),
+        visit({ id: "ok-2", specialty: "Ортопед" }),
+        visit({ id: "miss-1", specialty: "Ортопед" }),
+    ];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) =>
+            visitId.startsWith("ok")
+                ? visitUnit(visitId, "ok", {
+                      [METRIC_OUKR]: 3,
+                      [METRIC_ASSIGNED_BEYOND_KR]: 38,
+                  })
+                : visitUnit(visitId, "missing-kr"),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "specialty",
+        metrics: [METRIC_OUKR, METRIC_OUKR_ASSIGNABILITY, METRIC_ASSIGNED_BEYOND_KR],
+        grain: "visit",
+    });
+    assert.equal(rows[0].coverage.pending, 0);
+    assert.equal(rows[0].coverage.ready, 3);
+    assert.equal(rows[0].coverage.calculated, 2);
+    assert.equal(rows[0].coverage.missingKr, 1);
+    assert.equal(rows[0].status, "partial");
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_BEYOND_KR], 76);
+    assert.equal(rows[0].metricStatuses?.[METRIC_OUKR], "partial");
+});
+
+test("all missing KR is unavailable, not a zero result", () => {
+    const visits = [visit({ id: "m1" }), visit({ id: "m2" })];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) => visitUnit(visitId, "missing-kr"),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [METRIC_ASSIGNED_BEYOND_KR],
+        grain: "visit",
+    });
+    assert.equal(rows[0].status, "missing-kr");
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_BEYOND_KR], null);
+    assert.equal(rows[0].coverage.calculated, 0);
+});
+
+test("inapplicable assignability is not treated as incomplete data", () => {
+    const visits = [visit({ id: "z1" }), visit({ id: "z2" })];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) =>
+            visitUnit(visitId, "ok", {
+                [METRIC_OUKR]: 0,
+                [METRIC_OUKR_ASSIGNABILITY]: null,
+            }),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [METRIC_OUKR, METRIC_OUKR_ASSIGNABILITY],
+        grain: "visit",
+    });
+    assert.equal(rows[0].status, "ok");
+    assert.equal(rows[0].metrics[METRIC_OUKR], 0);
+    assert.equal(rows[0].metrics[METRIC_OUKR_ASSIGNABILITY], null);
+    assert.equal(rows[0].coverage.calculated, 2);
+    assert.equal(rows[0].metricStatuses?.[METRIC_OUKR_ASSIGNABILITY], "ok");
+});
+
+test("visit-level incomplete diagnosis coverage is partial, not ok", () => {
+    const visits = [visit({ id: "full" }), visit({ id: "part" })];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) =>
+            visitId === "full"
+                ? visitUnit(visitId, "ok", { [METRIC_OUKR]: 5, [METRIC_ASSIGNED_BEYOND_KR]: 1 })
+                : visitUnit(visitId, "partial"),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [METRIC_OUKR, METRIC_ASSIGNED_BEYOND_KR],
+        grain: "visit",
+    });
+    assert.equal(rows[0].status, "partial");
+    assert.equal(rows[0].coverage.incomplete, 1);
+    assert.equal(rows[0].coverage.calculated, 1);
+    assert.equal(rows[0].coverage.pending, 0);
+    assert.equal(rows[0].metrics[METRIC_OUKR], 5);
+});
+
+test("KR-independent assignment metrics stay complete when KR is missing", () => {
+    const visits = [
+        visit({
+            id: "miss",
+            services: [serviceLine("s1"), serviceLine("s2")],
+        }),
+    ];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: () => visitUnit("miss", "missing-kr"),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [
+            METRIC_ASSIGNED_TOTAL,
+            METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+            METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+            METRIC_ASSIGNED_BEYOND_KR,
+        ],
+        grain: "visit",
+    });
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_TOTAL], 2);
+    assert.equal(rows[0].metricStatuses?.[METRIC_ASSIGNED_TOTAL], "ok");
+    assert.equal(rows[0].metricStatuses?.[METRIC_AVG_ASSIGNMENTS_PER_VISIT], "ok");
+    assert.equal(rows[0].metricStatuses?.[METRIC_VISITS_WITHOUT_ASSIGNMENTS], "ok");
+    assert.equal(rows[0].metricStatuses?.[METRIC_ASSIGNED_BEYOND_KR], "missing-kr");
+    assert.equal(rows[0].status, "missing-kr");
+});
+
+test("processing errors keep a finished attempt incomplete rather than pending", () => {
+    const visits = [visit({ id: "ok" }), visit({ id: "err" })];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) =>
+            visitId === "ok"
+                ? visitUnit(visitId, "ok", { [METRIC_ASSIGNED_BEYOND_KR]: 4 })
+                : visitUnit(visitId, "error"),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [METRIC_ASSIGNED_BEYOND_KR],
+        grain: "visit",
+    });
+    assert.equal(rows[0].status, "partial");
+    assert.equal(rows[0].coverage.pending, 0);
+    assert.equal(rows[0].coverage.error, 1);
+    assert.equal(rows[0].coverage.calculated, 1);
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_BEYOND_KR], 4);
 });

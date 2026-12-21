@@ -3,6 +3,7 @@ import { aggregateMetricValues, metricRegistry } from "../metrics/registry.js";
 import { normalizeMkbCode } from "../../clinicalRecommendations/normalizeText.js";
 import { defaultGrainForGroupBy } from "./dependencies.js";
 import "../metrics/definitions/assignments.js";
+import "../metrics/definitions/assignedBeyondKr.js";
 
 /**
  * @typedef {import("./types.ts").AnalyticalGroupBy} AnalyticalGroupBy
@@ -83,15 +84,18 @@ export function buildAggregateUnits(visits, options) {
  * @param {{
  *   groupBy: AnalyticalGroupBy,
  *   metrics: string[],
+ *   grain?: AnalyticalGrain,
  * }} options
  * @returns {AnalyticalGroupRow[]}
  */
 export function aggregateAnalyticalUnits(units, options) {
     const metricIds = options.metrics ?? [];
+    const grain = options.grain ?? inferGrain(units);
     /** @type {Map<string, {
      *   key: string,
      *   labels: AnalyticalGroupRow["labels"],
-     *   coverage: { ready: number, total: number, missingKr: number, error: number, pending: number, fallback: number },
+     *   coverage: AnalyticalCoverage,
+     *   metricCoverage: Map<string, AnalyticalCoverage>,
      *   valuesByMetric: Map<string, Array<number | null>>,
      *   unitsForMetric: Map<string, unknown[]>,
      *   seen: Set<string>,
@@ -107,14 +111,8 @@ export function aggregateAnalyticalUnits(units, options) {
             bucket = {
                 key: group.key,
                 labels: group.labels,
-                coverage: {
-                    ready: 0,
-                    total: 0,
-                    missingKr: 0,
-                    error: 0,
-                    pending: 0,
-                    fallback: 0,
-                },
+                coverage: emptyCoverage(grain),
+                metricCoverage: new Map(metricIds.map((id) => [id, emptyCoverage(grain)])),
                 valuesByMetric: new Map(metricIds.map((id) => [id, []])),
                 unitsForMetric: new Map(metricIds.map((id) => [id, []])),
                 seen: new Set(),
@@ -125,48 +123,29 @@ export function aggregateAnalyticalUnits(units, options) {
         const dedupeKey = group.dedupeKey;
         if (bucket.seen.has(dedupeKey)) continue;
         bucket.seen.add(dedupeKey);
-        bucket.total += 1;
         bucket.coverage.total += 1;
 
-        const status = item.status || "pending";
-        if (status === "pending") {
-            bucket.coverage.pending += 1;
-            pushMetricValues(bucket, metricIds, item, { krReady: false });
-            continue;
+        const unitAvailability = classifyUnitAvailability(item);
+        applyProcessingCoverage(bucket.coverage, unitAvailability, item);
+
+        for (const metricId of metricIds) {
+            const metricCoverage = bucket.metricCoverage.get(metricId);
+            if (!metricCoverage) continue;
+            metricCoverage.total += 1;
+            applyMetricCoverage(metricCoverage, metricId, unitAvailability);
         }
 
-        if (status === "missing-kr") {
-            bucket.coverage.missingKr += 1;
-            bucket.coverage.ready += 1;
-            pushMetricValues(bucket, metricIds, item, { krReady: false });
-            continue;
-        }
-
-        if (status === "error") {
-            bucket.coverage.error += 1;
-            bucket.coverage.ready += 1;
-            pushMetricValues(bucket, metricIds, item, { krReady: false });
-            continue;
-        }
-
-        // ok / partial / empty — extract individual metric values when unit present
-        bucket.coverage.ready += 1;
-        if (item.unit && "selectedViaFallback" in item.unit && item.unit.selectedViaFallback) {
-            bucket.coverage.fallback += 1;
-        } else if (
-            item.unit &&
-            "coverage" in item.unit &&
-            item.unit.coverage?.fallback
-        ) {
-            bucket.coverage.fallback += item.unit.coverage.fallback;
-        }
-
-        pushMetricValues(bucket, metricIds, item, { krReady: true });
+        const krReady = unitAvailability === "calculated";
+        pushMetricValues(bucket, metricIds, item, { krReady });
     }
 
     return Array.from(buckets.values()).map((bucket) => {
         /** @type {Record<string, number | null>} */
         const metrics = {};
+        /** @type {Record<string, AnalyticalGroupRow["status"]>} */
+        const metricStatuses = {};
+        /** @type {Record<string, AnalyticalCoverage>} */
+        const metricCoverage = {};
         for (const metricId of metricIds) {
             const values = bucket.valuesByMetric.get(metricId) ?? [];
             const unitList = bucket.unitsForMetric.get(metricId) ?? [];
@@ -176,14 +155,20 @@ export function aggregateAnalyticalUnits(units, options) {
                 // Fallback for metrics not yet registered with custom aggregators.
                 metrics[metricId] = arithmeticMean(values.filter((v) => v != null && Number.isFinite(v)));
             }
+            const coverage = bucket.metricCoverage.get(metricId) ?? emptyCoverage(grain);
+            metricCoverage[metricId] = { ...coverage };
+            metricStatuses[metricId] = resolveMetricStatus(coverage);
         }
 
+        const coverage = { ...bucket.coverage };
         return {
             key: bucket.key,
             labels: bucket.labels,
             metrics,
-            status: resolveGroupStatus(bucket.coverage),
-            coverage: { ...bucket.coverage },
+            status: resolveGroupStatus(coverage, metricIds, metricStatuses),
+            coverage,
+            metricStatuses,
+            metricCoverage,
         };
     });
 }
@@ -202,6 +187,7 @@ export function aggregateProcessedSelection(input) {
     return aggregateAnalyticalUnits(units, {
         groupBy: input.groupBy ?? "none",
         metrics: input.metrics,
+        grain,
     });
 }
 
@@ -265,22 +251,143 @@ function resolveGroup(item, groupBy) {
 }
 
 /**
- * @param {AnalyticalCoverage & { total: number }} coverage
+ * Processing completeness: missing KR / load errors finish the attempt,
+ * but they are not successful metric calculations.
+ *
+ * @param {AnalyticalCoverage} coverage
+ * @returns {import("./types.ts").AnalyticalGroupMetricStatus}
  */
-function resolveGroupStatus(coverage) {
+function resolveMetricStatus(coverage) {
     if (coverage.total === 0) return "empty";
     if (coverage.pending === coverage.total) return "pending";
     if (coverage.pending > 0) return "partial";
-    if (coverage.ready === coverage.missingKr && coverage.error === 0) return "missing-kr";
-    if (coverage.error === coverage.ready && coverage.missingKr === 0 && coverage.error > 0) {
-        return "error";
+
+    const calculated = coverage.calculated ?? 0;
+    const incomplete = coverage.incomplete ?? 0;
+    if (calculated === 0) {
+        if (coverage.missingKr > 0 && coverage.error === 0 && incomplete === 0) {
+            return "missing-kr";
+        }
+        if (coverage.error > 0 && coverage.missingKr === 0 && incomplete === 0) {
+            return "error";
+        }
+        return "partial";
     }
-    if (coverage.missingKr > 0 || coverage.error > 0) {
-        // Some ready numeric data may still exist — treat as ok when any non-null path existed.
-        // Callers looking at metric nulls can distinguish.
-        return "ok";
+    if (calculated < coverage.total || coverage.missingKr > 0 || coverage.error > 0 || incomplete > 0) {
+        return "partial";
     }
     return "ok";
+}
+
+/**
+ * Group status follows KR-dependent metrics when they are requested.
+ * KR-independent metrics must not inherit incompleteness from missing KR.
+ *
+ * @param {AnalyticalCoverage} coverage
+ * @param {string[]} metricIds
+ * @param {Record<string, import("./types.ts").AnalyticalGroupMetricStatus>} metricStatuses
+ */
+function resolveGroupStatus(coverage, metricIds, metricStatuses) {
+    if (coverage.total === 0) return "empty";
+
+    const krMetricIds = metricIds.filter((id) =>
+        metricNeedsClinicalRecommendations(metricRegistry.get(id))
+    );
+    if (krMetricIds.length === 0) {
+        if (coverage.pending === coverage.total) return "pending";
+        if (coverage.pending > 0) return "partial";
+        return "ok";
+    }
+
+    const statuses = krMetricIds.map((id) => metricStatuses[id]).filter(Boolean);
+    if (statuses.includes("pending") && statuses.every((status) => status === "pending")) {
+        return "pending";
+    }
+    if (statuses.includes("pending") || statuses.includes("partial")) return "partial";
+    if (statuses.every((status) => status === "missing-kr")) return "missing-kr";
+    if (statuses.every((status) => status === "error")) return "error";
+    if (statuses.some((status) => status === "missing-kr" || status === "error")) {
+        return "partial";
+    }
+    return statuses[0] ?? resolveMetricStatus(coverage);
+}
+
+function emptyCoverage(grain) {
+    return {
+        ready: 0,
+        total: 0,
+        missingKr: 0,
+        error: 0,
+        pending: 0,
+        fallback: 0,
+        calculated: 0,
+        incomplete: 0,
+        grain,
+    };
+}
+
+/**
+ * Unit availability for KR-dependent metrics.
+ * Null metric values after a successful KR match (e.g. assignability with OUKR=0)
+ * stay "calculated": they are inapplicable, not missing data.
+ *
+ * @param {AggregateUnit} item
+ * @returns {"pending"|"missing-kr"|"error"|"incomplete"|"calculated"}
+ */
+function classifyUnitAvailability(item) {
+    const status = item.status || "pending";
+    if (status === "pending") return "pending";
+    if (status === "missing-kr" || status === "empty") return "missing-kr";
+    if (status === "error") return "error";
+    if (status === "partial") return "incomplete";
+    return "calculated";
+}
+
+function applyProcessingCoverage(coverage, availability, item) {
+    if (availability === "pending") {
+        coverage.pending += 1;
+        return;
+    }
+
+    // Attempt finished: success, missing KR, error, or incomplete diagnosis coverage.
+    coverage.ready += 1;
+    if (availability === "missing-kr") coverage.missingKr += 1;
+    else if (availability === "error") coverage.error += 1;
+    else if (availability === "incomplete") coverage.incomplete += 1;
+    else coverage.calculated += 1;
+
+    if (availability !== "calculated") return;
+
+    if (item.unit && "selectedViaFallback" in item.unit && item.unit.selectedViaFallback) {
+        coverage.fallback += 1;
+    } else if (item.unit && "coverage" in item.unit && item.unit.coverage?.fallback) {
+        coverage.fallback += item.unit.coverage.fallback;
+    }
+}
+
+function applyMetricCoverage(coverage, metricId, unitAvailability) {
+    const definition = metricRegistry.get(metricId);
+    if (!metricNeedsClinicalRecommendations(definition)) {
+        // Assignment / visit metrics are available from source rows immediately.
+        coverage.ready += 1;
+        coverage.calculated += 1;
+        return;
+    }
+
+    if (unitAvailability === "pending") {
+        coverage.pending += 1;
+        return;
+    }
+
+    coverage.ready += 1;
+    if (unitAvailability === "missing-kr") coverage.missingKr += 1;
+    else if (unitAvailability === "error") coverage.error += 1;
+    else if (unitAvailability === "incomplete") coverage.incomplete += 1;
+    else coverage.calculated += 1;
+}
+
+function inferGrain(units) {
+    return units.some((item) => item.mkbCode) ? "visit-mkb" : "visit";
 }
 
 function metricNeedsClinicalRecommendations(definition) {

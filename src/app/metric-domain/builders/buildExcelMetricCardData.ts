@@ -5,7 +5,10 @@ import { formatMoney } from "@/lib/excelDataset/format";
 import type { HomeLflMetric } from "@/lib/dataGateway";
 import { formatLflPercentLabel, roundLflPercent } from "@/utils/formatLflPercent";
 import { formatAnalyticalMetricDisplay } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
-import type { AnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+import type {
+    AnalyticalDisplayCoverage,
+    AnalyticalDisplayStatus,
+} from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
 
 function formatCount(value: number): string {
     return Math.round(value)
@@ -156,6 +159,7 @@ export function buildExcelMetricCardData(
         factValue?: number | null;
         /** Progressive status for connected OUKR card only. */
         factStatus?: AnalyticalDisplayStatus;
+        factCoverage?: AnalyticalDisplayCoverage | null;
         description?: string;
         lfl?: HomeLflMetric;
     }
@@ -187,6 +191,7 @@ export function buildExcelMetricCardData(
 
     const factValue = options.factValue;
     let factDisplay: string;
+    let factHint: string | undefined;
 
     switch (config.title) {
         case "Приёмы":
@@ -201,12 +206,16 @@ export function buildExcelMetricCardData(
             break;
         case "Соблюдение ОУКР": {
             const status = options.factStatus ?? (factValue == null ? "pending" : "ok");
-            factDisplay = formatAnalyticalMetricDisplay({
+            const oukrDisplay = formatAnalyticalMetricDisplay({
                 value: factValue,
                 status,
+                coverage: options.factCoverage,
                 kind: "percent",
                 pendingLabel: "Расчёт соблюдения ОУКР…",
-            }).text;
+                subject: "Соблюдение ОУКР",
+            });
+            factDisplay = oukrDisplay.text;
+            factHint = oukrDisplay.title;
             break;
         }
         default:
@@ -276,6 +285,7 @@ export function buildExcelMetricCardData(
         metrics,
         // No plan in excel export — keep layout with dashes instead of inventing targets.
         factDisplay,
+        factHint,
         planDisplay: MISSING_DATA_LABEL,
         centralValueOnly: false,
         unit: config.unit,

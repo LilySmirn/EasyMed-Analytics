@@ -48,12 +48,21 @@ export type AnalyticalQuery = {
 };
 
 export type AnalyticalCoverage = {
+    /**
+     * Units whose processing attempt finished.
+     * Includes missing-kr and error; not a count of successful metric calculations.
+     */
     ready: number;
     total: number;
     missingKr: number;
     error: number;
     pending: number;
     fallback: number;
+    /** Units with source data sufficient to calculate KR-dependent metrics. */
+    calculated?: number;
+    /** Visit-level units with incomplete diagnosis coverage. */
+    incomplete?: number;
+    grain?: AnalyticalGrain;
 };
 
 export type AnalyticalGroupMetricStatus =
@@ -78,6 +87,9 @@ export type AnalyticalGroupRow = {
     metrics: Record<string, number | null>;
     status: AnalyticalGroupMetricStatus;
     coverage: AnalyticalCoverage;
+    /** Completeness of each requested metric; independent of processing progress. */
+    metricStatuses?: Record<string, AnalyticalGroupMetricStatus>;
+    metricCoverage?: Record<string, AnalyticalCoverage>;
 };
 
 export type AnalyticalChunkProgress = {

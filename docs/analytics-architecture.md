@@ -160,6 +160,10 @@ Chunk runner через `resolveMetricDependencies` подтянет KR fetch.
 `METRIC_VISITS_WITHOUT_ASSIGNMENTS` в `definitions/assignments.js`.
 Они считаются по строкам `AnalyticalVisit.services` (qty не множитель;
 технические `serviceID = 0` и `qty = 0` исключаются) и не ждут КР.
+KR-метрика `METRIC_ASSIGNED_BEYOND_KR` (`definitions/assignedBeyondKr.js`)
+считает несопоставленные зарегистрированные назначения по уже полученным
+результатам matching: visit×MKB — относительно выбранной КР диагноза,
+visit — относительно любой выбранной КР приёма.
 
 ### Что переиспользуется
 
@@ -178,6 +182,7 @@ aggregateBy, display helpers.
 |---|---|
 | Регистрация метрик, sum / arithmeticMean | реализовано |
 | Назначено всего / ср. назначаемость / приёмы без назначений | реализовано, без КР |
+| Назначено сверх КР | реализовано, KR + matching, без повторного сопоставления |
 | Зависимости KR / без KR | реализовано (`resolveMetricDependencies`) |
 | Grain visit / visit-mkb, groupBy | реализовано |
 | Compact-cache + hydrate + metrics-only | реализовано |

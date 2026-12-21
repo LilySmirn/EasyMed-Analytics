@@ -30,7 +30,12 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
         if (!group) return row;
         const fields = readOukrFields(group);
         const status = normalizeAnalyticalDisplayStatus(fields.status);
-        if (status === "pending" && fields.oukr == null && fields.assignability == null) {
+        if (
+            status === "pending" &&
+            fields.oukr == null &&
+            fields.assignability == null &&
+            fields.assignedBeyondKr == null
+        ) {
             return {
                 ...row,
                 oukrStatus: "pending",
@@ -41,6 +46,7 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
             ...row,
             requiredKR: fields.oukr,
             assignedOUKRAvg: fields.assignability,
+            overKR: fields.assignedBeyondKr,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -54,6 +60,7 @@ function finalizeUnresolvedDoctorOukr(rows: Doctor[]): Doctor[] {
             ...row,
             requiredKR: null,
             assignedOUKRAvg: null,
+            overKR: null,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

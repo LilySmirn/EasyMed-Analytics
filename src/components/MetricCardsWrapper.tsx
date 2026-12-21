@@ -33,7 +33,10 @@ import {
     pollOukrEnrichment,
     readOukrFields,
 } from "@/lib/analytics/client/oukrEnrichment";
-import type { AnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+import type {
+    AnalyticalDisplayCoverage,
+    AnalyticalDisplayStatus,
+} from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
 import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
 
 const LOADING_HINT = "Загрузка показателей…";
@@ -151,7 +154,8 @@ function buildExcelLoadingCards(): MetricCardData[] {
 function buildExcelCards(
     payload: ExcelHomeMetricsResponse,
     oukrAssignability: number | null = null,
-    oukrStatus: AnalyticalDisplayStatus = "pending"
+    oukrStatus: AnalyticalDisplayStatus = "pending",
+    oukrCoverage: AnalyticalDisplayCoverage | null = null
 ): MetricCardData[] {
     const available = new Set(payload.availableCardTitles);
 
@@ -163,6 +167,7 @@ function buildExcelCards(
                 config.title === OUKR_CARD_TITLE
                     ? normalizeAnalyticalDisplayStatus(oukrStatus) ?? "pending"
                     : undefined,
+            factCoverage: config.title === OUKR_CARD_TITLE ? oukrCoverage : undefined,
             description: payload.descriptions[config.title],
             lfl: payload.lfl?.[config.title],
         })
@@ -225,11 +230,16 @@ export function MetricCardsWrapper() {
                             if (!group) return;
                             const fields = readOukrFields(group);
                             if (fields.assignability == null && fields.status === "pending") {
-                                setCardsData(buildExcelCards(payload, null, "pending"));
+                                setCardsData(buildExcelCards(payload, null, "pending", fields.coverage));
                                 return;
                             }
                             setCardsData(
-                                buildExcelCards(payload, fields.assignability, fields.status)
+                                buildExcelCards(
+                                    payload,
+                                    fields.assignability,
+                                    fields.status,
+                                    fields.coverage
+                                )
                             );
                         },
                         shouldCancel: () =>

@@ -1,6 +1,7 @@
 import type { TableColumnSize } from "@/components/Table";
 import { Nosology } from "./NosologiesTable";
 import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
+import { ASSIGNED_BEYOND_KR_HINT } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 
 export interface ColumnConfig extends TableColumnSize {
     key: keyof Nosology;
@@ -20,7 +21,7 @@ export const qualityColumns: ColumnConfig[] = [
     { key: "oukr", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
     { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center", color: true },
     { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },
-    { key: "overKR", label: "Назначено сверх КР", width: 132, minWidth: 132, align: "center" },
+    { key: "overKR", label: "Назначено сверх КР", width: 132, minWidth: 132, align: "center", title: ASSIGNED_BEYOND_KR_HINT },
     { key: "totalServicesAssigned", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
     { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием", width: 150, minWidth: 150, align: "center" },
     { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },

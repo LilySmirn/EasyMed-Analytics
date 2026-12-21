@@ -13,6 +13,9 @@ import {
  *   error?: number,
  *   pending?: number,
  *   fallback?: number,
+ *   calculated?: number,
+ *   incomplete?: number,
+ *   grain?: "visit"|"visit-mkb",
  * }} AnalyticalDisplayCoverage
  */
 
@@ -46,18 +49,105 @@ export function normalizeAnalyticalDisplayStatus(status) {
 }
 
 /**
+ * Successful calculations for a metric. `ready` includes missing-kr and error,
+ * so it must not be used as the completeness numerator.
+ *
+ * @param {AnalyticalDisplayCoverage|null|undefined} coverage
+ * @returns {number|null}
+ */
+export function calculatedCoverageCount(coverage) {
+    if (!coverage) return null;
+    if (Number.isFinite(coverage.calculated)) return coverage.calculated;
+    if (!Number.isFinite(coverage.ready)) return null;
+    const missingKr = Number.isFinite(coverage.missingKr) ? coverage.missingKr : 0;
+    const error = Number.isFinite(coverage.error) ? coverage.error : 0;
+    const incomplete = Number.isFinite(coverage.incomplete) ? coverage.incomplete : 0;
+    return Math.max(0, coverage.ready - missingKr - error - incomplete);
+}
+
+/**
+ * @param {AnalyticalDisplayCoverage|null|undefined} coverage
+ * @returns {boolean}
+ */
+export function isCoverageIncomplete(coverage) {
+    if (!coverage || !Number.isFinite(coverage.total)) return false;
+    const pending = Number.isFinite(coverage.pending) ? coverage.pending : 0;
+    if (pending > 0) return false;
+    const calculated = calculatedCoverageCount(coverage);
+    if (calculated == null) return false;
+    return calculated < coverage.total;
+}
+
+function pluralRu(count, one, few, many) {
+    const n = Math.abs(Number(count) || 0) % 100;
+    const n1 = n % 10;
+    if (n > 10 && n < 20) return many;
+    if (n1 === 1) return one;
+    if (n1 >= 2 && n1 <= 4) return few;
+    return many;
+}
+
+function unitNoun(coverage, count) {
+    if (coverage?.grain === "visit-mkb") {
+        return `${pluralRu(count, "пары", "пар", "пар")} приём × МКБ`;
+    }
+    return pluralRu(count, "приёма", "приёмов", "приёмов");
+}
+
+/**
  * @param {AnalyticalDisplayCoverage|null|undefined} coverage
  * @param {"oukr"|"percent"} metric
+ * @param {string} [subject]
  * @returns {string}
  */
-function coverageHint(coverage, metric) {
-    if (coverage && Number.isFinite(coverage.ready) && Number.isFinite(coverage.total)) {
-        const noun = metric === "oukr" ? "ОУКР" : "Показатель";
-        return `${noun} рассчитан для ${coverage.ready} из ${coverage.total} приёмов`;
+function coverageHint(coverage, metric, subject) {
+    const calculated = calculatedCoverageCount(coverage);
+    const parts = [];
+    const totalNoun = unitNoun(coverage, coverage?.total);
+
+    if (coverage && calculated != null && Number.isFinite(coverage.total)) {
+        if (subject) {
+            parts.push(
+                `Показатель «${subject}» рассчитан для ${calculated} из ${coverage.total} ${totalNoun}.`
+            );
+        } else if (metric === "oukr") {
+            parts.push(`ОУКР рассчитан для ${calculated} из ${coverage.total} ${totalNoun}.`);
+        } else {
+            parts.push(`Показатель рассчитан для ${calculated} из ${coverage.total} ${totalNoun}.`);
+        }
+    } else if (subject) {
+        parts.push(`Частичный расчёт: ${subject}.`);
+    } else {
+        parts.push(
+            metric === "oukr"
+                ? "Частичный расчёт ОУКР."
+                : "Частичный расчёт средней назначаемости ОУКР."
+        );
     }
-    return metric === "oukr"
-        ? "Частичный расчёт ОУКР"
-        : "Частичный расчёт средней назначаемости ОУКР";
+
+    const missingKr = coverage && Number.isFinite(coverage.missingKr) ? coverage.missingKr : 0;
+    const error = coverage && Number.isFinite(coverage.error) ? coverage.error : 0;
+    const incomplete = coverage && Number.isFinite(coverage.incomplete) ? coverage.incomplete : 0;
+    const pending = coverage && Number.isFinite(coverage.pending) ? coverage.pending : 0;
+
+    if (missingKr > 0) {
+        parts.push(
+            `Для ${missingKr} ${unitNoun(coverage, missingKr)} клинические рекомендации недоступны.`
+        );
+    }
+    if (error > 0) {
+        parts.push(
+            `Для ${error} ${unitNoun(coverage, error)} ошибки загрузки клинических рекомендаций.`
+        );
+    }
+    if (incomplete > 0) {
+        parts.push(`Для ${incomplete} ${unitNoun(coverage, incomplete)} покрытие диагнозов неполное.`);
+    }
+    if (pending > 0) {
+        parts.push(`Для ${pending} ${unitNoun(coverage, pending)} расчёт ещё не завершён.`);
+    }
+
+    return parts.join(" ");
 }
 
 /**
@@ -69,12 +159,16 @@ function coverageHint(coverage, metric) {
  *   coverage?: AnalyticalDisplayCoverage|null,
  *   kind: "count"|"percent",
  *   pendingLabel?: string,
+ *   subject?: string,
  * }} input
  * @returns {AnalyticalDisplayResult}
  */
 export function formatAnalyticalMetricDisplay(input) {
-    const status = normalizeAnalyticalDisplayStatus(input.status);
     const coverage = input.coverage ?? null;
+    let status = normalizeAnalyticalDisplayStatus(input.status);
+    if (status === "ok" && isCoverageIncomplete(coverage)) {
+        status = "partial";
+    }
     const metric = input.kind === "percent" ? "percent" : "oukr";
     const value = input.value;
     const hasValue = value != null && Number.isFinite(value);
@@ -83,7 +177,13 @@ export function formatAnalyticalMetricDisplay(input) {
     if ((status === "pending" || status == null) && !hasValue) {
         return {
             text: "…",
-            title: input.pendingLabel ?? (metric === "oukr" ? "Расчёт ОУКР…" : "Расчёт средней назначаемости ОУКР…"),
+            title:
+                input.pendingLabel ??
+                (input.subject
+                    ? `Расчёт: ${input.subject}…`
+                    : metric === "oukr"
+                      ? "Расчёт ОУКР…"
+                      : "Расчёт средней назначаемости ОУКР…"),
             pending: true,
         };
     }
@@ -91,22 +191,26 @@ export function formatAnalyticalMetricDisplay(input) {
     if (status === "missing-kr") {
         return {
             text: MISSING,
-            title: "Клинические рекомендации отсутствуют",
+            title: coverage
+                ? coverageHint(coverage, metric, input.subject)
+                : "Клинические рекомендации отсутствуют",
         };
     }
 
     if (status === "error") {
         return {
             text: MISSING,
-            title: "Ошибка загрузки клинических рекомендаций",
+            title: coverage
+                ? coverageHint(coverage, metric, input.subject)
+                : "Ошибка загрузки клинических рекомендаций",
         };
     }
 
     if (status === "partial") {
-        const hint = coverageHint(coverage, metric);
+        const hint = coverageHint(coverage, metric, input.subject);
         if (!hasValue) {
             return {
-                text: `${MISSING}*`,
+                text: MISSING,
                 title: hint,
             };
         }
@@ -120,7 +224,10 @@ export function formatAnalyticalMetricDisplay(input) {
 
     // ready / ok / explicit status with value
     if (!hasValue) {
-        return { text: MISSING };
+        return {
+            text: MISSING,
+            title: "Показатель неприменим: недостаточно исходных значений для расчёта",
+        };
     }
 
     if (input.kind === "percent") {
@@ -128,11 +235,9 @@ export function formatAnalyticalMetricDisplay(input) {
     }
 
     const fallbackHint =
-        coverage && coverage.fallback > 0 ? ` · fallback: ${coverage.fallback}` : "";
+        coverage && coverage.fallback > 0 ? `fallback: ${coverage.fallback}` : undefined;
     return {
         text: formatDisplayNumber(value),
-        title: coverage
-            ? `Готово: ${coverage.ready}/${coverage.total}${fallbackHint}`
-            : undefined,
+        title: fallbackHint,
     };
 }

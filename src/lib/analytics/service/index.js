@@ -15,3 +15,7 @@ export {
     METRIC_VISITS_WITHOUT_ASSIGNMENTS,
     registerAssignmentMetrics,
 } from "../metrics/definitions/assignments.js";
+export {
+    METRIC_ASSIGNED_BEYOND_KR,
+    registerAssignedBeyondKrMetric,
+} from "../metrics/definitions/assignedBeyondKr.js";

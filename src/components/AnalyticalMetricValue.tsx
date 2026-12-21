@@ -13,6 +13,7 @@ export type AnalyticalMetricValueProps = {
     coverage?: AnalyticalDisplayCoverage | null;
     kind: "count" | "percent";
     pendingLabel?: string;
+    subject?: string;
     className?: string;
 };
 
@@ -30,6 +31,7 @@ export function AnalyticalMetricValue({
     coverage,
     kind,
     pendingLabel,
+    subject,
     className,
 }: AnalyticalMetricValueProps) {
     const display = formatAnalyticalMetricDisplay({
@@ -38,6 +40,7 @@ export function AnalyticalMetricValue({
         coverage,
         kind,
         pendingLabel,
+        subject,
     });
 
     if (display.pending) {

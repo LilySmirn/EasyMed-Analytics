@@ -5,6 +5,11 @@ import {
     METRIC_OUKR,
     METRIC_OUKR_ASSIGNABILITY,
 } from "../metrics/definitions/oukr.js";
+import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
+import {
+    computeAssignedBeyondKr,
+    unmatchedAssignmentsAcrossSelectedKr,
+} from "../formulas/countAssignedBeyondKr.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { mergeProcessedMeasures } from "./mergeProcessedMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
@@ -119,11 +124,26 @@ export function processVisit(input) {
 
     // Incomplete KR coverage must not be exposed as a finished visit-level KR result.
     const visitKrMetricsReady = status === "ok";
+    // Collapsed measure rows keep one matchedVisitServiceId; visit-level unmatched
+    // must follow visit×MKB matching, otherwise a second line of the same code is
+    // counted as beyond KR even though it matched another KR measure.
+    const unmatchedVisitServices = visitKrMetricsReady
+        ? unmatchedAssignmentsAcrossSelectedKr(visitServices, diagnoses)
+        : rolled.unmatchedVisitServices;
     const metrics = {
         [METRIC_OUKR]: visitKrMetricsReady ? stats.oukr : null,
         [METRIC_MATCHED_REQUIRED]: visitKrMetricsReady ? stats.matchedRequired : null,
         [METRIC_OUKR_ASSIGNABILITY]: visitKrMetricsReady
             ? computeAppointmentOukrPercent(stats.matchedRequired, stats.oukr)
+            : null,
+        [METRIC_ASSIGNED_BEYOND_KR]: visitKrMetricsReady
+            ? computeAssignedBeyondKr({
+                  status: "ok",
+                  unmatchedVisitServices,
+                  measures: rolled.measures,
+                  diagnoses,
+                  source: { services: visitServices },
+              })
             : null,
     };
 
@@ -140,7 +160,7 @@ export function processVisit(input) {
         },
         diagnoses,
         measures: rolled.measures,
-        unmatchedVisitServices: rolled.unmatchedVisitServices,
+        unmatchedVisitServices,
         status,
         coverage,
         metrics,

@@ -132,14 +132,14 @@ test("partial with value adds asterisk and coverage hint", () => {
     assert.match(result.title ?? "", /3 из 10/);
 });
 
-test("partial without value uses dash with designation", () => {
+test("partial without value uses dash with coverage explanation", () => {
     const result = formatAnalyticalMetricDisplay({
         value: null,
         status: "partial",
         kind: "count",
-        coverage: { ready: 1, total: 4 },
+        coverage: { ready: 1, total: 4, calculated: 1 },
     });
-    assert.equal(result.text, "—*");
+    assert.equal(result.text, "—");
     assert.match(result.title ?? "", /1 из 4/);
 });
 
@@ -179,4 +179,117 @@ test("undefined percent (ready + null) is a dash", () => {
         }).text,
         "—"
     );
+});
+
+test("complete zero stays 0 without asterisk", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 0,
+        status: "ok",
+        kind: "count",
+        coverage: { ready: 10, total: 10, calculated: 10, missingKr: 0, error: 0, pending: 0 },
+    });
+    assert.equal(result.text, "0");
+    assert.equal(result.title, undefined);
+});
+
+test("incomplete zero is 0* and keeps coverage hint after processing finishes", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 0,
+        status: "partial",
+        kind: "count",
+        coverage: {
+            ready: 336,
+            total: 336,
+            calculated: 70,
+            missingKr: 266,
+            error: 0,
+            pending: 0,
+            grain: "visit",
+        },
+    });
+    assert.equal(result.text, "0*");
+    assert.match(result.title ?? "", /70 из 336 приёмов/);
+    assert.match(result.title ?? "", /266 приёмов клинические рекомендации недоступны/);
+    assert.doesNotMatch(result.title ?? "", /Готово:/);
+});
+
+test("ok status with incomplete coverage still shows asterisk", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 76,
+        status: "ok",
+        kind: "count",
+        coverage: {
+            ready: 336,
+            total: 336,
+            missingKr: 266,
+            error: 0,
+            pending: 0,
+            grain: "visit",
+        },
+        subject: "Назначено сверх КР",
+    });
+    assert.equal(result.text, "76*");
+    assert.match(result.title ?? "", /70 из 336/);
+    assert.match(result.title ?? "", /Показатель «Назначено сверх КР» рассчитан/);
+});
+
+test("load errors are listed separately from missing KR", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 203,
+        status: "partial",
+        kind: "count",
+        coverage: {
+            ready: 303,
+            total: 303,
+            calculated: 163,
+            missingKr: 133,
+            error: 7,
+            pending: 0,
+            grain: "visit",
+        },
+        subject: "Назначено сверх КР",
+    });
+    assert.equal(result.text, "203*");
+    assert.match(result.title ?? "", /163 из 303 приёмов/);
+    assert.match(result.title ?? "", /133 приёмов клинические рекомендации недоступны/);
+    assert.match(result.title ?? "", /7 приёмов ошибки загрузки/);
+});
+
+test("visit-mkb grain uses pair wording and incomplete diagnosis coverage", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 12,
+        status: "partial",
+        kind: "count",
+        coverage: {
+            ready: 10,
+            total: 10,
+            calculated: 7,
+            missingKr: 1,
+            error: 0,
+            incomplete: 2,
+            pending: 0,
+            grain: "visit-mkb",
+        },
+    });
+    assert.equal(result.text, "12*");
+    assert.match(result.title ?? "", /7 из 10 пар приём × МКБ/);
+    assert.match(result.title ?? "", /покрытие диагнозов неполное/);
+});
+
+test("complete coverage does not claim Готово from processing ready count", () => {
+    const result = formatAnalyticalMetricDisplay({
+        value: 18,
+        status: "ok",
+        kind: "count",
+        coverage: {
+            ready: 336,
+            total: 336,
+            calculated: 336,
+            missingKr: 0,
+            error: 0,
+            pending: 0,
+        },
+    });
+    assert.equal(result.text, "18");
+    assert.equal(result.title, undefined);
 });
