@@ -6,10 +6,12 @@ import {
     METRIC_OUKR_ASSIGNABILITY,
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
+import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
 import {
     computeAssignedBeyondKr,
     unmatchedAssignmentsAcrossSelectedKr,
 } from "../formulas/countAssignedBeyondKr.js";
+import { computeOukrDeviation } from "../formulas/oukrDeviation.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { mergeProcessedMeasures } from "./mergeProcessedMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
@@ -144,6 +146,9 @@ export function processVisit(input) {
                   diagnoses,
                   source: { services: visitServices },
               })
+            : null,
+        [METRIC_OUKR_DEVIATION]: visitKrMetricsReady
+            ? computeOukrDeviation(stats.oukr, stats.matchedRequired)
             : null,
     };
 

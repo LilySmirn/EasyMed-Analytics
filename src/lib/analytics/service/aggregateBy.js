@@ -4,6 +4,7 @@ import { normalizeMkbCode } from "../../clinicalRecommendations/normalizeText.js
 import { defaultGrainForGroupBy } from "./dependencies.js";
 import "../metrics/definitions/assignments.js";
 import "../metrics/definitions/assignedBeyondKr.js";
+import "../metrics/definitions/oukrDeviation.js";
 
 /**
  * @typedef {import("./types.ts").AnalyticalGroupBy} AnalyticalGroupBy

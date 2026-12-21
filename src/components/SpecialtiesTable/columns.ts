@@ -2,6 +2,7 @@ import type { TableColumnSize } from "@/components/Table";
 import { Specialty } from "./SpecialtiesTable";
 import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 import { ASSIGNED_BEYOND_KR_HINT } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
+import { OUKR_DEVIATION_HINT } from "@/lib/analytics/formulas/oukrDeviation.js";
 
 export interface ColumnConfig extends TableColumnSize {
     key: keyof Specialty;
@@ -20,7 +21,7 @@ export const qualityColumns: ColumnConfig[] = [
     { key: "requiredKR", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
     { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center" },
     { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },
-    { key: "deviationOUKRPercent", label: "Отклонение ОУКР", width: 136, minWidth: 136, align: "center", color: "reverse" },
+    { key: "deviationOUKRPercent", label: "Отклонение ОУКР", width: 136, minWidth: 136, align: "center", title: OUKR_DEVIATION_HINT },
     { key: "avgOUKRAssign", label: "Ср. назначаемость по ОУКР", width: 156, minWidth: 156, align: "center" },
     { key: "avgServicesPerVisit", label: "Ср. назначаемость по нозологии", width: 160, minWidth: 160, align: "center" },
     { key: "totalServices", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },

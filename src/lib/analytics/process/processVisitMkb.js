@@ -7,7 +7,9 @@ import {
     METRIC_OUKR_ASSIGNABILITY,
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
+import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
 import { computeAssignedBeyondKr } from "../formulas/countAssignedBeyondKr.js";
+import { computeOukrDeviation } from "../formulas/oukrDeviation.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
 
@@ -37,6 +39,7 @@ function emptyProcessedMkb(visitId, mkbCode, status, extra = {}) {
             [METRIC_MATCHED_REQUIRED]: null,
             [METRIC_OUKR_ASSIGNABILITY]: null,
             [METRIC_ASSIGNED_BEYOND_KR]: null,
+            [METRIC_OUKR_DEVIATION]: null,
         },
         oukr: null,
         matchedRequired: null,
@@ -146,6 +149,7 @@ export function processVisitMkb(input) {
                 measures: evaluated.measures,
                 recommendationId: selection.selected.candidate.id,
             }),
+            [METRIC_OUKR_DEVIATION]: computeOukrDeviation(stats.oukr, stats.matchedRequired),
         },
         oukr: stats.oukr,
         matchedRequired: stats.matchedRequired,

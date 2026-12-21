@@ -164,6 +164,9 @@ KR-метрика `METRIC_ASSIGNED_BEYOND_KR` (`definitions/assignedBeyondKr.js`
 считает несопоставленные зарегистрированные назначения по уже полученным
 результатам matching: visit×MKB — относительно выбранной КР диагноза,
 visit — относительно любой выбранной КР приёма.
+KR-метрика `METRIC_OUKR_DEVIATION` (`definitions/oukrDeviation.js`) —
+абсолютное число неназначенных обязательных мероприятий:
+`oukr − matchedRequired` на индивидуальном уровне, сумма по группе.
 
 ### Что переиспользуется
 
@@ -183,6 +186,7 @@ aggregateBy, display helpers.
 | Регистрация метрик, sum / arithmeticMean | реализовано |
 | Назначено всего / ср. назначаемость / приёмы без назначений | реализовано, без КР |
 | Назначено сверх КР | реализовано, KR + matching, без повторного сопоставления |
+| Отклонение ОУКР | реализовано, `oukr − matchedRequired`, сумма индивидуальных значений |
 | Зависимости KR / без KR | реализовано (`resolveMetricDependencies`) |
 | Grain visit / visit-mkb, groupBy | реализовано |
 | Compact-cache + hydrate + metrics-only | реализовано |

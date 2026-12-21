@@ -6,6 +6,7 @@ import {
     METRIC_OUKR_ASSIGNABILITY,
 } from "@/lib/analytics/metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
+import { METRIC_OUKR_DEVIATION } from "@/lib/analytics/metrics/definitions/oukrDeviation.js";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import type { FiltersState } from "@/context/FiltersContext";
 import type { DateRange } from "react-day-picker";
@@ -15,6 +16,7 @@ export type OukrMetricFields = {
     matchedRequired: number | null;
     assignability: number | null;
     assignedBeyondKr: number | null;
+    oukrDeviation: number | null;
     status: AnalyticalGroupRow["status"];
     coverage: AnalyticalGroupRow["coverage"];
 };
@@ -25,6 +27,7 @@ export function readOukrFields(group: AnalyticalGroupRow): OukrMetricFields {
         matchedRequired: toFiniteOrNull(group.metrics[METRIC_MATCHED_REQUIRED]),
         assignability: toFiniteOrNull(group.metrics[METRIC_OUKR_ASSIGNABILITY]),
         assignedBeyondKr: toFiniteOrNull(group.metrics[METRIC_ASSIGNED_BEYOND_KR]),
+        oukrDeviation: toFiniteOrNull(group.metrics[METRIC_OUKR_DEVIATION]),
         status: group.status,
         coverage: group.coverage,
     };
@@ -93,7 +96,7 @@ export async function pollOukrEnrichment(
                 extraParams: {
                     groupBy: options.groupBy,
                     ...(options.grain ? { grain: options.grain } : {}),
-                    metrics: `${METRIC_OUKR},${METRIC_MATCHED_REQUIRED},${METRIC_OUKR_ASSIGNABILITY},${METRIC_ASSIGNED_BEYOND_KR}`,
+                    metrics: `${METRIC_OUKR},${METRIC_MATCHED_REQUIRED},${METRIC_OUKR_ASSIGNABILITY},${METRIC_ASSIGNED_BEYOND_KR},${METRIC_OUKR_DEVIATION}`,
                     ...(priority ? { priority } : {}),
                     ...(visitIds.length > 0 ? { priorityVisits: visitIds.join(",") } : {}),
                     ...(responseKeys.length > 0 ? { responseKeys: responseKeys.join(",") } : {}),

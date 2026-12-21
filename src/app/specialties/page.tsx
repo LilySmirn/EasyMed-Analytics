@@ -36,7 +36,8 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
             status === "pending" &&
             fields.oukr == null &&
             fields.assignability == null &&
-            fields.assignedBeyondKr == null
+            fields.assignedBeyondKr == null &&
+            fields.oukrDeviation == null
         ) {
             return {
                 ...row,
@@ -50,6 +51,7 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
             assignedOUKRAvg: fields.assignability,
             avgOUKRAssign: fields.assignability,
             overKR: fields.assignedBeyondKr,
+            deviationOUKRPercent: fields.oukrDeviation,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -65,6 +67,7 @@ function finalizeUnresolvedSpecialtyOukr(rows: Specialty[]): Specialty[] {
             assignedOUKRAvg: null,
             avgOUKRAssign: null,
             overKR: null,
+            deviationOUKRPercent: null,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

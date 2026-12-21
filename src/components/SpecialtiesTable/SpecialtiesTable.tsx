@@ -118,6 +118,19 @@ export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
             );
         }
 
+        if (col.key === "deviationOUKRPercent") {
+            return (
+                <AnalyticalMetricValue
+                    value={spec.deviationOUKRPercent}
+                    status={spec.oukrStatus}
+                    coverage={spec.oukrCoverage}
+                    kind="count"
+                    pendingLabel="Расчёт отклонения ОУКР…"
+                    subject="Отклонение ОУКР"
+                />
+            );
+        }
+
         const value = spec[col.key];
 
         if (value == null || value === "") {

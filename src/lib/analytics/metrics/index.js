@@ -24,3 +24,7 @@ export {
     METRIC_ASSIGNED_BEYOND_KR,
     registerAssignedBeyondKrMetric,
 } from "./definitions/assignedBeyondKr.js";
+export {
+    METRIC_OUKR_DEVIATION,
+    registerOukrDeviationMetric,
+} from "./definitions/oukrDeviation.js";

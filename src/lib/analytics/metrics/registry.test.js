@@ -20,6 +20,10 @@ import {
     METRIC_ASSIGNED_BEYOND_KR,
     registerAssignedBeyondKrMetric,
 } from "./definitions/assignedBeyondKr.js";
+import {
+    METRIC_OUKR_DEVIATION,
+    registerOukrDeviationMetric,
+} from "./definitions/oukrDeviation.js";
 
 test("default registry contains OUKR metrics", () => {
     registerOukrMetrics();
@@ -70,6 +74,17 @@ test("assigned beyond KR registers as a KR-dependent sum metric", () => {
         true
     );
     assert.equal(aggregateMetricValues(METRIC_ASSIGNED_BEYOND_KR, [2, 0, null, 1]), 3);
+});
+
+test("OUKR deviation registers as a KR-dependent sum metric", () => {
+    registerOukrDeviationMetric();
+    assert.equal(metricRegistry.has(METRIC_OUKR_DEVIATION), true);
+    assert.equal(metricRegistry.get(METRIC_OUKR_DEVIATION).aggregation, "sum");
+    assert.equal(
+        metricRegistry.get(METRIC_OUKR_DEVIATION).requires.includes("clinicalRecommendations"),
+        true
+    );
+    assert.equal(aggregateMetricValues(METRIC_OUKR_DEVIATION, [4, 0, null, 2]), 6);
 });
 
 test("aggregateMetricValues uses mean for assignability and sum for oukr", () => {
