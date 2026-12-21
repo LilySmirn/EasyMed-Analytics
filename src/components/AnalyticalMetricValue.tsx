@@ -5,6 +5,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
+import { CellLoadingSpinner } from "@/components/CellLoadingSpinner";
 
 export type AnalyticalMetricValueProps = {
     value: number | null | undefined;
@@ -39,13 +40,12 @@ export function AnalyticalMetricValue({
         pendingLabel,
     });
 
+    if (display.pending) {
+        return <CellLoadingSpinner title={display.title} className={className} />;
+    }
+
     return (
-        <span
-            className={[display.pending ? "text-gray-400" : "", className]
-                .filter(Boolean)
-                .join(" ") || undefined}
-            title={display.title}
-        >
+        <span className={className} title={display.title}>
             {display.text}
         </span>
     );

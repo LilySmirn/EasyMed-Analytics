@@ -11,21 +11,41 @@ test("normalizeAnalyticalDisplayStatus maps empty → missing-kr", () => {
     assert.equal(normalizeAnalyticalDisplayStatus(undefined), null);
 });
 
-test("pending always renders ellipsis, never a dash", () => {
+test("pending never substitutes with a dash", () => {
     const pending = formatAnalyticalMetricDisplay({
         value: null,
         status: "pending",
         kind: "percent",
     });
-    assert.equal(pending.text, "…");
     assert.equal(pending.pending, true);
+    assert.notEqual(pending.text, "—");
 
     const inferred = formatAnalyticalMetricDisplay({
         value: null,
         status: null,
         kind: "count",
     });
-    assert.equal(inferred.text, "…");
+    assert.equal(inferred.pending, true);
+    assert.notEqual(inferred.text, "—");
+});
+
+test("pending with an already calculated value keeps that value", () => {
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 0,
+            status: "pending",
+            kind: "count",
+        }).text,
+        "0"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 12.5,
+            status: "pending",
+            kind: "percent",
+        }).pending,
+        undefined
+    );
 });
 
 test("ready percent uses shared formatter without space before %", () => {
@@ -35,7 +55,7 @@ test("ready percent uses shared formatter without space before %", () => {
             status: "ok",
             kind: "percent",
         }).text,
-        "1,79%"
+        "1,8%"
     );
     assert.equal(
         formatAnalyticalMetricDisplay({
@@ -43,7 +63,23 @@ test("ready percent uses shared formatter without space before %", () => {
             status: "ok",
             kind: "percent",
         }).text,
-        "5,72%"
+        "5,7%"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 1.428571,
+            status: "ok",
+            kind: "percent",
+        }).text,
+        "1,4%"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 12.0,
+            status: "ok",
+            kind: "percent",
+        }).text,
+        "12%"
     );
     assert.equal(
         formatAnalyticalMetricDisplay({
@@ -63,6 +99,25 @@ test("ready count keeps numeric zero", () => {
             kind: "count",
         }).text,
         "0"
+    );
+});
+
+test("ready count rounds fractional values for display", () => {
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 1.4285714285714286,
+            status: "ok",
+            kind: "count",
+        }).text,
+        "1,4"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 12.5,
+            status: "ok",
+            kind: "count",
+        }).text,
+        "12,5"
     );
 });
 

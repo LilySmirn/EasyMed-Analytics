@@ -19,6 +19,10 @@ import {
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
+import {
+    formatDisplayNumber,
+    formatDisplayPercent,
+} from "@/lib/analytics/formulas/formatDisplayPercent.js";
 import { useSearchParams } from "next/navigation";
 import { SortableHeader } from "@/components/SortableHeader";
 import type { SortConfig } from "@/components/useSortableData";
@@ -81,7 +85,11 @@ function CompletionPercentCell({ value }: { value: number | null }) {
         return <MissingDataValue className="text-center" />;
     }
 
-    return <span className={`text-center ${getPercentColor(value)}`}>{value}%</span>;
+    return (
+        <span className={`text-center ${getPercentColor(value)}`}>
+            {formatDisplayPercent(value)}
+        </span>
+    );
 }
 
 export function AppointmentsTable({
@@ -106,7 +114,7 @@ export function AppointmentsTable({
 
     const totalCount = total ?? data.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const showPagination = !loading && Boolean(onPageChange) && totalCount > pageSize;
+    const showPagination = Boolean(onPageChange) && totalCount > pageSize;
 
     return (
         <div className="space-y-4">
@@ -189,7 +197,13 @@ export function AppointmentsTable({
                                         />
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <MissingDataValue value={a.assignedTotal} />
+                                        <MissingDataValue
+                                            value={
+                                                a.assignedTotal == null
+                                                    ? null
+                                                    : formatDisplayNumber(a.assignedTotal)
+                                            }
+                                        />
                                     </TableCell>
                                     <TableCell
                                         className={`text-center ${

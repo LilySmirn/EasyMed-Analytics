@@ -1,4 +1,7 @@
-import { formatDisplayPercent } from "../formulas/formatDisplayPercent.js";
+import {
+    formatDisplayNumber,
+    formatDisplayPercent,
+} from "../formulas/formatDisplayPercent.js";
 
 /** @typedef {"ok"|"pending"|"partial"|"missing-kr"|"error"|"empty"|null|undefined} AnalyticalDisplayStatus */
 
@@ -76,8 +79,8 @@ export function formatAnalyticalMetricDisplay(input) {
     const value = input.value;
     const hasValue = value != null && Number.isFinite(value);
 
-    // Pending: never substitute with a dash.
-    if (status === "pending" || (status == null && !hasValue)) {
+    // Pending: never substitute with a dash. Keep an already calculated value visible.
+    if ((status === "pending" || status == null) && !hasValue) {
         return {
             text: "…",
             title: input.pendingLabel ?? (metric === "oukr" ? "Расчёт ОУКР…" : "Расчёт средней назначаемости ОУКР…"),
@@ -108,7 +111,7 @@ export function formatAnalyticalMetricDisplay(input) {
             };
         }
         const formatted =
-            input.kind === "percent" ? formatDisplayPercent(value) : String(value);
+            input.kind === "percent" ? formatDisplayPercent(value) : formatDisplayNumber(value);
         return {
             text: `${formatted}*`,
             title: hint,
@@ -127,7 +130,7 @@ export function formatAnalyticalMetricDisplay(input) {
     const fallbackHint =
         coverage && coverage.fallback > 0 ? ` · fallback: ${coverage.fallback}` : "";
     return {
-        text: String(value),
+        text: formatDisplayNumber(value),
         title: coverage
             ? `Готово: ${coverage.ready}/${coverage.total}${fallbackHint}`
             : undefined,

@@ -47,6 +47,19 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
     });
 }
 
+function finalizeUnresolvedDoctorOukr(rows: Doctor[]): Doctor[] {
+    return rows.map((row) => {
+        if (row.oukrStatus !== "pending") return row;
+        return {
+            ...row,
+            requiredKR: null,
+            assignedOUKRAvg: null,
+            oukrStatus: "error",
+            oukrCoverage: row.oukrCoverage ?? null,
+        };
+    });
+}
+
 export default function DoctorsPage() {
     const [doctors, setDoctors] = useState<Doctor[]>([]);
     const [loading, setLoading] = useState(true);
@@ -73,9 +86,10 @@ export default function DoctorsPage() {
                 if (cancelled || requestId !== requestIdRef.current) return;
 
                 setDoctors(data);
+                setLoading(false);
 
                 if (dataSource === "excel" && data.length > 0) {
-                    await pollOukrEnrichment({
+                    const pollResult = await pollOukrEnrichment({
                         filters,
                         dateRange,
                         groupBy: "doctor",
@@ -85,13 +99,22 @@ export default function DoctorsPage() {
                             if (cancelled || requestId !== requestIdRef.current) return;
                             setDoctors((prev) => mergeDoctorOukr(prev, payload.groups));
                         },
+                        onGiveUp: () => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setDoctors((prev) => finalizeUnresolvedDoctorOukr(prev));
+                        },
                         shouldCancel: () =>
                             cancelled || requestId !== requestIdRef.current,
                     });
-                }
 
-                if (cancelled || requestId !== requestIdRef.current) return;
-                setLoading(false);
+                    if (
+                        pollResult !== "cancelled" &&
+                        !cancelled &&
+                        requestId === requestIdRef.current
+                    ) {
+                        setDoctors((prev) => finalizeUnresolvedDoctorOukr(prev));
+                    }
+                }
             } catch (error) {
                 if (!cancelled && requestId === requestIdRef.current) {
                     console.error("[DoctorsPage] Не удалось загрузить докторов", error);

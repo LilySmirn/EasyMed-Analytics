@@ -19,6 +19,10 @@ import {
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
+import {
+    formatDisplayNumber,
+    formatDisplayPercent,
+} from "@/lib/analytics/formulas/formatDisplayPercent.js";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { cx } from "@/lib/utils";
@@ -164,7 +168,7 @@ export function NosologyDoctorsTable({
                                     className={tableColumnAlignClass(COLUMNS[1].align)}
                                     title="Количество уникальных посещений с выбранным диагнозом"
                                 >
-                                    {doctor.diagnosesCount}
+                                    {formatDisplayNumber(doctor.diagnosesCount)}
                                 </TableCell>
                                 <TableCell
                                     className={cx(
@@ -190,8 +194,11 @@ export function NosologyDoctorsTable({
                                     )}
                                 >
                                     <MissingDataValue
-                                        value={doctor.completionPercent}
-                                        suffix="%"
+                                        value={
+                                            doctor.completionPercent == null
+                                                ? null
+                                                : formatDisplayPercent(doctor.completionPercent)
+                                        }
                                     />
                                 </TableCell>
                                 <TableCell className={tableColumnAlignClass(COLUMNS[4].align)}>
@@ -201,7 +208,13 @@ export function NosologyDoctorsTable({
                                     <MissingDataValue value={doctor.lostRevenue} />
                                 </TableCell>
                                 <TableCell className={tableColumnAlignClass(COLUMNS[6].align)}>
-                                    <MissingDataValue value={doctor.avgAssign} />
+                                    <MissingDataValue
+                                        value={
+                                            doctor.avgAssign == null
+                                                ? null
+                                                : formatDisplayNumber(doctor.avgAssign)
+                                        }
+                                    />
                                 </TableCell>
                             </TableRow>
                         ))

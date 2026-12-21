@@ -53,6 +53,19 @@ function mergeNosologyDoctorOukr(
     });
 }
 
+function finalizeUnresolvedNosologyDoctorOukr(rows: NosologyDoctor[]): NosologyDoctor[] {
+    return rows.map((row) => {
+        if (row.oukrStatus !== "pending") return row;
+        return {
+            ...row,
+            requiredServices: null,
+            assignPercent: null,
+            oukrStatus: "error",
+            oukrCoverage: row.oukrCoverage ?? null,
+        };
+    });
+}
+
 export default function NosologyPage({ params }: { params: { id: string } }) {
     const nosologyId = decodeURIComponent(params.id);
     const [doctors, setDoctors] = useState<NosologyDoctor[]>([]);
@@ -90,9 +103,10 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
 
                 setDoctors(data);
                 setDoctorOptions(buildDoctorFilterOptions(data, (doctor) => doctor.name));
+                setLoading(false);
 
                 if (dataSource === "excel" && data.length > 0) {
-                    await pollOukrEnrichment({
+                    const pollResult = await pollOukrEnrichment({
                         filters: filtersWithoutDoctor,
                         dateRange,
                         groupBy: "doctor-within-nosology",
@@ -104,13 +118,22 @@ export default function NosologyPage({ params }: { params: { id: string } }) {
                             if (cancelled || requestId !== requestIdRef.current) return;
                             setDoctors((prev) => mergeNosologyDoctorOukr(prev, payload.groups));
                         },
+                        onGiveUp: () => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setDoctors((prev) => finalizeUnresolvedNosologyDoctorOukr(prev));
+                        },
                         shouldCancel: () =>
                             cancelled || requestId !== requestIdRef.current,
                     });
-                }
 
-                if (cancelled || requestId !== requestIdRef.current) return;
-                setLoading(false);
+                    if (
+                        pollResult !== "cancelled" &&
+                        !cancelled &&
+                        requestId === requestIdRef.current
+                    ) {
+                        setDoctors((prev) => finalizeUnresolvedNosologyDoctorOukr(prev));
+                    }
+                }
             } catch (error) {
                 console.error("[NosologyPage] Failed to load doctors", error);
                 if (!cancelled && requestId === requestIdRef.current) {

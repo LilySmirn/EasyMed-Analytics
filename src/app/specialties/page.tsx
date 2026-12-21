@@ -50,6 +50,20 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
     });
 }
 
+function finalizeUnresolvedSpecialtyOukr(rows: Specialty[]): Specialty[] {
+    return rows.map((row) => {
+        if (row.oukrStatus !== "pending") return row;
+        return {
+            ...row,
+            requiredKR: null,
+            assignedOUKRAvg: null,
+            avgOUKRAssign: null,
+            oukrStatus: "error",
+            oukrCoverage: row.oukrCoverage ?? null,
+        };
+    });
+}
+
 export default function SpecialtiesPage() {
     const [specialties, setSpecialties] = useState<Specialty[]>([]);
     const [loading, setLoading] = useState(true);
@@ -73,9 +87,10 @@ export default function SpecialtiesPage() {
                 const data = await dataGateway.getSpecialties(url);
                 if (cancelled || requestId !== requestIdRef.current) return;
                 setSpecialties(data);
+                setLoading(false);
 
                 if (dataSource === "excel" && data.length > 0) {
-                    await pollOukrEnrichment({
+                    const pollResult = await pollOukrEnrichment({
                         filters,
                         dateRange,
                         groupBy: "specialty",
@@ -85,13 +100,22 @@ export default function SpecialtiesPage() {
                             if (cancelled || requestId !== requestIdRef.current) return;
                             setSpecialties((prev) => mergeSpecialtyOukr(prev, payload.groups));
                         },
+                        onGiveUp: () => {
+                            if (cancelled || requestId !== requestIdRef.current) return;
+                            setSpecialties((prev) => finalizeUnresolvedSpecialtyOukr(prev));
+                        },
                         shouldCancel: () =>
                             cancelled || requestId !== requestIdRef.current,
                     });
-                }
 
-                if (cancelled || requestId !== requestIdRef.current) return;
-                setLoading(false);
+                    if (
+                        pollResult !== "cancelled" &&
+                        !cancelled &&
+                        requestId === requestIdRef.current
+                    ) {
+                        setSpecialties((prev) => finalizeUnresolvedSpecialtyOukr(prev));
+                    }
+                }
             } catch (err) {
                 console.error("[SpecialtiesPage] Не удалось загрузить специальности", err);
                 if (!cancelled && requestId === requestIdRef.current) {

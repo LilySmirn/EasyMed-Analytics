@@ -57,6 +57,20 @@ function mergeAppointmentOukr(
     });
 }
 
+function finalizeUnresolvedAppointmentOukr(rows: Appointment[]): Appointment[] {
+    return rows.map((row) => {
+        if (row.oukrStatus !== "pending") return row;
+        return {
+            ...row,
+            requiredServices: null,
+            assignedRequired: null,
+            assignmentPercent: null,
+            oukrStatus: "error",
+            oukrCoverage: row.oukrCoverage ?? null,
+        };
+    });
+}
+
 type DrawerDoctor = Doctor & { city?: string; department?: string };
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -154,10 +168,11 @@ export default function AppointmentsPageInner() {
             if (requestId !== oukrRequestIdRef.current) return;
             setAppointments(result.items);
             setTotal(result.total);
+            setLoading(false);
 
             if (dataSource === "excel" && result.items.length > 0) {
                 const visitIds = result.items.map((item) => item.id);
-                await pollOukrEnrichment({
+                const pollResult = await pollOukrEnrichment({
                     filters: filtersWithoutDoctor,
                     dateRange,
                     groupBy: "visit",
@@ -171,12 +186,17 @@ export default function AppointmentsPageInner() {
                         if (requestId !== oukrRequestIdRef.current) return;
                         setAppointments((prev) => mergeAppointmentOukr(prev, payload.groups));
                     },
+                    onGiveUp: () => {
+                        if (requestId !== oukrRequestIdRef.current) return;
+                        setAppointments((prev) => finalizeUnresolvedAppointmentOukr(prev));
+                    },
                     shouldCancel: () => requestId !== oukrRequestIdRef.current,
                 });
-            }
 
-            if (requestId !== oukrRequestIdRef.current) return;
-            setLoading(false);
+                if (pollResult !== "cancelled" && requestId === oukrRequestIdRef.current) {
+                    setAppointments((prev) => finalizeUnresolvedAppointmentOukr(prev));
+                }
+            }
         } catch {
             if (requestId === oukrRequestIdRef.current) {
                 setAppointments([]);

@@ -83,12 +83,13 @@ export default function NosologiesPage() {
                 );
                 if (cancelled || requestId !== requestIdRef.current) return;
                 setNosologies(data);
+                setLoading(false);
 
                 const needsOukr = data.some((row) => row.oukrStatus === "pending");
                 if (needsOukr) {
                     const priority = data.slice(0, 40).map((row) => row.id);
 
-                    await pollOukrEnrichment({
+                    const pollResult = await pollOukrEnrichment({
                         filters,
                         dateRange,
                         groupBy: "nosology",
@@ -108,10 +109,15 @@ export default function NosologiesPage() {
                         maxStallRounds: 4,
                         maxFingerprintResets: 6,
                     });
-                }
 
-                if (cancelled || requestId !== requestIdRef.current) return;
-                setLoading(false);
+                    if (
+                        pollResult !== "cancelled" &&
+                        !cancelled &&
+                        requestId === requestIdRef.current
+                    ) {
+                        setNosologies((prev) => finalizeUnresolvedOukr(prev));
+                    }
+                }
             } catch (error) {
                 console.error("[NosologiesPage] Failed to load nosologies", error);
                 if (!cancelled && requestId === requestIdRef.current) {

@@ -19,6 +19,10 @@ import {
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
 import { getPercentColor } from "@/utils/getPercentColor";
+import {
+    formatDisplayNumber,
+    formatDisplayPercent,
+} from "@/lib/analytics/formulas/formatDisplayPercent.js";
 import { SortableHeader } from "@/components/SortableHeader";
 import { useSortableData } from "@/components/useSortableData";
 import { qualityColumns, financeColumns, ColumnConfig } from "./columns";
@@ -119,7 +123,11 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
         }
 
         if (PERCENT_KEYS.has(col.key) && typeof value === "number") {
-            return `${value} %`;
+            return formatDisplayPercent(value);
+        }
+
+        if (typeof value === "number") {
+            return formatDisplayNumber(value);
         }
 
         return value;
