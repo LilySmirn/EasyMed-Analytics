@@ -10,6 +10,11 @@ import {
 } from "./aggregateBy.js";
 import { resolveMetricDependencies } from "./dependencies.js";
 import { METRIC_VISIT_COUNT } from "./visitCountMetric.js";
+import {
+    METRIC_ASSIGNED_TOTAL,
+    METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+    METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+} from "../metrics/definitions/assignments.js";
 
 function visit(overrides = {}) {
     return {
@@ -210,4 +215,151 @@ test("canonical MKB casing merges k07 and K07 into one nosology bucket", () => {
     });
     assert.equal(rows.length, 1);
     assert.equal(rows[0].metrics[METRIC_OUKR], 8);
+});
+
+function serviceLine(id, overrides = {}) {
+    return {
+        id,
+        serviceId: "org1:10",
+        serviceSourceId: "10",
+        qty: 4,
+        price: "0",
+        code: "",
+        name: "Услуга",
+        ...overrides,
+    };
+}
+
+test("assignment metrics count lines, keep duplicates, ignore qty and technical rows", () => {
+    const visits = [
+        visit({
+            id: "a",
+            mkbCodes: ["K07"],
+            services: [
+                serviceLine("a-1"),
+                serviceLine("a-2"),
+                serviceLine("a-tech", { serviceId: "org1:0", serviceSourceId: "0", qty: 0 }),
+            ],
+        }),
+        visit({
+            id: "b",
+            mkbCodes: ["K07"],
+            employeeId: "org1:2",
+            services: [],
+        }),
+    ];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: (visitId) => ({
+            visitId,
+            status: "ok",
+            metrics: {},
+            oukr: null,
+            matchedRequired: null,
+            appointmentOukrPercent: null,
+            diagnoses: [],
+            measures: [],
+            unmatchedVisitServices: [],
+            coverage: {
+                diagnosesTotal: 0,
+                diagnosesReady: 0,
+                diagnosesPending: 0,
+                diagnosesMissingKr: 0,
+                diagnosesError: 0,
+                fallback: 0,
+            },
+            availability: [],
+            visitType: null,
+            source: { services: [], mkbCodes: [] },
+        }),
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "none",
+        metrics: [
+            METRIC_ASSIGNED_TOTAL,
+            METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+            METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+        ],
+    });
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_TOTAL], 2);
+    assert.equal(rows[0].metrics[METRIC_AVG_ASSIGNMENTS_PER_VISIT], 1);
+    assert.equal(rows[0].metrics[METRIC_VISITS_WITHOUT_ASSIGNMENTS], 1);
+});
+
+test("empty assignment selection aggregates to null", () => {
+    const rows = aggregateAnalyticalUnits([], {
+        groupBy: "none",
+        metrics: [
+            METRIC_ASSIGNED_TOTAL,
+            METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+            METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+        ],
+    });
+    assert.equal(rows.length, 0);
+});
+
+test("multi-MKB visit contributes full assignments to each nosology and once per doctor", () => {
+    const visits = [
+        visit({
+            id: "multi",
+            mkbCodes: ["K04.5", "K04.0"],
+            services: [serviceLine("s1"), serviceLine("s2"), serviceLine("s3")],
+        }),
+    ];
+
+    const mkbUnits = buildAggregateUnits(visits, {
+        grain: "visit-mkb",
+        lookupVisitMkb: (visitId, mkbCode) => ({
+            visitId,
+            mkbCode,
+            status: "pending",
+            metrics: {},
+        }),
+        lookupVisit: () => null,
+    });
+    const nosologyRows = aggregateAnalyticalUnits(mkbUnits, {
+        groupBy: "nosology",
+        metrics: [METRIC_ASSIGNED_TOTAL, METRIC_VISITS_WITHOUT_ASSIGNMENTS],
+    });
+    assert.equal(nosologyRows.length, 2);
+    for (const row of nosologyRows) {
+        assert.equal(row.metrics[METRIC_ASSIGNED_TOTAL], 3);
+        assert.equal(row.metrics[METRIC_VISITS_WITHOUT_ASSIGNMENTS], 0);
+    }
+
+    const visitUnits = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisitMkb: () => null,
+        lookupVisit: () => ({ visitId: "multi", status: "pending", metrics: {} }),
+    });
+    const doctorRows = aggregateAnalyticalUnits(visitUnits, {
+        groupBy: "doctor",
+        metrics: [METRIC_ASSIGNED_TOTAL, METRIC_AVG_ASSIGNMENTS_PER_VISIT],
+    });
+    assert.equal(doctorRows.length, 1);
+    assert.equal(doctorRows[0].metrics[METRIC_ASSIGNED_TOTAL], 3);
+    assert.equal(doctorRows[0].metrics[METRIC_AVG_ASSIGNMENTS_PER_VISIT], 3);
+});
+
+test("assignment metrics stay available while KR units are pending", () => {
+    const visits = [
+        visit({
+            id: "p",
+            mkbCodes: ["K07"],
+            services: [serviceLine("p1")],
+        }),
+    ];
+    const units = buildAggregateUnits(visits, {
+        grain: "visit-mkb",
+        lookupVisitMkb: () => ({ visitId: "p", mkbCode: "K07", status: "pending", metrics: {} }),
+        lookupVisit: () => null,
+    });
+    const rows = aggregateAnalyticalUnits(units, {
+        groupBy: "nosology",
+        metrics: [METRIC_OUKR, METRIC_ASSIGNED_TOTAL],
+    });
+    assert.equal(rows[0].metrics[METRIC_OUKR], null);
+    assert.equal(rows[0].metrics[METRIC_ASSIGNED_TOTAL], 1);
+    assert.equal(rows[0].status, "pending");
 });

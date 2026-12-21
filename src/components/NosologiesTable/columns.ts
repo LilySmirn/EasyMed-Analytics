@@ -1,5 +1,6 @@
 import type { TableColumnSize } from "@/components/Table";
 import { Nosology } from "./NosologiesTable";
+import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 
 export interface ColumnConfig extends TableColumnSize {
     key: keyof Nosology;
@@ -8,6 +9,7 @@ export interface ColumnConfig extends TableColumnSize {
     link?: boolean;
     hidden?: boolean;
     align?: "left" | "center";
+    title?: string;
 }
 
 export const qualityColumns: ColumnConfig[] = [
@@ -21,7 +23,7 @@ export const qualityColumns: ColumnConfig[] = [
     { key: "overKR", label: "Назначено сверх КР", width: 132, minWidth: 132, align: "center" },
     { key: "totalServicesAssigned", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
     { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием", width: 150, minWidth: 150, align: "center" },
-    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
+    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
 ];
 
 export const financeColumns: ColumnConfig[] = [
@@ -29,7 +31,7 @@ export const financeColumns: ColumnConfig[] = [
     { key: "appointments", label: "Приёмы", width: 88, minWidth: 88, align: "center" },
     { key: "primaryAppointments", label: "Первичные приёмы", width: 116, minWidth: 116, align: "center" },
     { key: "repeatAppointments", label: "Повторные приёмы", width: 116, minWidth: 116, align: "center" },
-    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
+    { key: "appointmentsWithoutServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
     { key: "oukr", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
     { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center", color: true },
     { key: "lostOUKRPercent", label: "Доля недореализованных ОУКР", width: 160, minWidth: 160, align: "center", color: "reverse", hidden: true },

@@ -13,3 +13,10 @@ export {
     computeOukrIndividual,
     registerOukrMetrics,
 } from "./definitions/oukr.js";
+export {
+    ASSIGNMENT_METRIC_IDS,
+    METRIC_ASSIGNED_TOTAL,
+    METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+    METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+    registerAssignmentMetrics,
+} from "./definitions/assignments.js";

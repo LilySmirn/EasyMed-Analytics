@@ -10,6 +10,12 @@ import {
     METRIC_OUKR_ASSIGNABILITY,
     registerOukrMetrics,
 } from "./definitions/oukr.js";
+import {
+    METRIC_ASSIGNED_TOTAL,
+    METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+    METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+    registerAssignmentMetrics,
+} from "./definitions/assignments.js";
 
 test("default registry contains OUKR metrics", () => {
     registerOukrMetrics();
@@ -33,6 +39,22 @@ test("custom non-KR metric can be registered without clinicalRecommendations", (
     assert.equal(registry.has("visitCount"), true);
     assert.deepEqual(registry.get("visitCount").requires, ["visit"]);
     assert.equal(registry.get("visitCount").requires.includes("clinicalRecommendations"), false);
+});
+
+test("assignment metrics register without clinicalRecommendations", () => {
+    registerAssignmentMetrics();
+    assert.equal(metricRegistry.has(METRIC_ASSIGNED_TOTAL), true);
+    assert.equal(metricRegistry.has(METRIC_AVG_ASSIGNMENTS_PER_VISIT), true);
+    assert.equal(metricRegistry.has(METRIC_VISITS_WITHOUT_ASSIGNMENTS), true);
+    assert.equal(
+        metricRegistry.get(METRIC_ASSIGNED_TOTAL).requires.includes("clinicalRecommendations"),
+        false
+    );
+    assert.equal(metricRegistry.get(METRIC_AVG_ASSIGNMENTS_PER_VISIT).aggregation, "arithmeticMean");
+    assert.equal(
+        aggregateMetricValues(METRIC_AVG_ASSIGNMENTS_PER_VISIT, [2, 0, 3, 1]),
+        1.5
+    );
 });
 
 test("aggregateMetricValues uses mean for assignability and sum for oukr", () => {

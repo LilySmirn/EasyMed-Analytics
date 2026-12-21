@@ -6,12 +6,13 @@ import type {
     ExcelVisitService,
 } from "@/lib/excelDataset/types";
 import { resolveExcelServiceCode } from "@/lib/excelDataset/resolveExcelServiceCode.js";
+import { isTechnicalAssignmentLine } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 
 /**
  * In-memory analytical visits cache namespace.
  * Bump when the visit→AnalyticalService mapping semantics change.
  */
-export const ANALYTICAL_VISITS_NAMESPACE = "analytical-visits:v2";
+export const ANALYTICAL_VISITS_NAMESPACE = "analytical-visits:v3";
 export const ANALYTICAL_VISITS_KEY = "all";
 
 /**
@@ -54,6 +55,8 @@ export function mapExcelVisitServiceLine(
         normalizedName,
         newName,
         price: formatMoney(linePrice),
+        qty: item.qty ?? null,
+        serviceSourceId: item.serviceSourceId,
     };
 }
 
@@ -62,8 +65,9 @@ export function mapExcelVisitServices(
     dataset: Pick<ExcelDataset, "visitServicesByVisitId" | "servicesById">
 ): AnalyticalService[] {
     const visitServices = dataset.visitServicesByVisitId.get(visitId) ?? [];
-    return visitServices.map((item, index) => {
+    return visitServices.flatMap((item, index) => {
+        if (isTechnicalAssignmentLine(item)) return [];
         const service = dataset.servicesById.get(item.serviceId);
-        return mapExcelVisitServiceLine(visitId, item, service, index);
+        return [mapExcelVisitServiceLine(visitId, item, service, index)];
     });
 }

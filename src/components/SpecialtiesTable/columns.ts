@@ -1,5 +1,6 @@
 import type { TableColumnSize } from "@/components/Table";
 import { Specialty } from "./SpecialtiesTable";
+import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 
 export interface ColumnConfig extends TableColumnSize {
     key: keyof Specialty;
@@ -8,12 +9,13 @@ export interface ColumnConfig extends TableColumnSize {
     color?: "reverse" | boolean;
     hidden?: boolean;
     align?: "left" | "center";
+    title?: string;
 }
 
 export const qualityColumns: ColumnConfig[] = [
     { key: "name", label: "Название специальности", link: true, minWidth: 300, align: "left" },
     { key: "appointments", label: "Количество приёмов", width: 128, minWidth: 128, align: "center" },
-    { key: "noServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
+    { key: "noServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
     { key: "requiredKR", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
     { key: "assignedOUKRAvg", label: "Средняя назначаемость ОУКР", width: 152, minWidth: 152, align: "center" },
     { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },
@@ -27,7 +29,7 @@ export const qualityColumns: ColumnConfig[] = [
 export const financeColumns: ColumnConfig[] = [
     { key: "name", label: "Название специальности", link: true, minWidth: 300, align: "left" },
     { key: "appointments", label: "Приёмы", width: 88, minWidth: 88, align: "center" },
-    { key: "noServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center" },
+    { key: "noServices", label: "Приемов без назначений", width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
     { key: "requiredKR", label: "ОУКР", width: 84, minWidth: 84, align: "center" },
     { key: "totalServices", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
     { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true },

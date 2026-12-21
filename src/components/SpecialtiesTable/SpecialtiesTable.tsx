@@ -138,6 +138,7 @@ export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
                                     columnKey={col.key}
                                     sortConfig={sortConfig}
                                     onSort={requestSort}
+                                    title={col.title}
                                 />
                             </TableCell>
                         ))}

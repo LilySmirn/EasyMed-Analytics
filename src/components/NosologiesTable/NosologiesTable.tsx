@@ -148,6 +148,7 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
                                     columnKey={col.key}
                                     sortConfig={sortConfig}
                                     onSort={requestSort}
+                                    title={col.title}
                                 />
                             </TableCell>
                         ))}

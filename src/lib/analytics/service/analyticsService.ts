@@ -38,6 +38,7 @@ import {
 import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText";
 
 import "@/lib/analytics/service/visitCountMetric.js";
+import "@/lib/analytics/metrics/definitions/assignments.js";
 
 export type AnalyticsService = {
     getFingerprint(): Promise<string>;

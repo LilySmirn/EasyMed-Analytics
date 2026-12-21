@@ -5,6 +5,12 @@ import {
     queryExcelNosologyDoctors,
     type ExcelNosologyDoctorListItem,
 } from "@/lib/excelDataset/nosologies";
+import {
+    assignmentFilterFromSearchParams,
+    computeAssignmentMetricGroups,
+    indexAssignmentGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 function mapExcelNosologyDoctor(item: ExcelNosologyDoctorListItem): NosologyDoctor {
     return {
@@ -41,12 +47,34 @@ export async function GET(
             dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
         });
 
-        return NextResponse.json(doctors.map(mapExcelNosologyDoctor), {
-            headers: {
-                "X-Data-Source": "excel",
-                "X-Total-Count": String(doctors.length),
-            },
+        const groups = await computeAssignmentMetricGroups({
+            filter: assignmentFilterFromSearchParams(searchParams),
+            context: { nosologyCode: nosologyId },
+            groupBy: "doctor-within-nosology",
+            grain: "visit-mkb",
         });
+        const byDoctor = indexAssignmentGroups(groups, (group) => [
+            group.labels.doctorId ?? "",
+            group.key,
+        ]);
+
+        return NextResponse.json(
+            doctors.map((item) => {
+                const fields = readAssignmentFields(
+                    byDoctor.get(item.id) ?? byDoctor.get(item.id.toLowerCase())
+                );
+                return {
+                    ...mapExcelNosologyDoctor(item),
+                    avgAssign: fields.avgAssignmentsPerVisit,
+                };
+            }),
+            {
+                headers: {
+                    "X-Data-Source": "excel",
+                    "X-Total-Count": String(doctors.length),
+                },
+            }
+        );
     }
 
     const doctorsByNosology: Record<string, NosologyDoctor[]> = {

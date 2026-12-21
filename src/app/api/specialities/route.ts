@@ -5,6 +5,12 @@ import {
     queryExcelSpecialties,
     type ExcelSpecialtyListItem,
 } from "@/lib/excelDataset/employees";
+import {
+    assignmentFilterFromSearchParams,
+    computeAssignmentMetricGroups,
+    indexAssignmentGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 function mapExcelSpecialty(item: ExcelSpecialtyListItem): Specialty {
     return {
@@ -126,12 +132,38 @@ export async function GET(request: Request) {
             dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
         });
 
-        return NextResponse.json(items.map(mapExcelSpecialty), {
-            headers: {
-                "X-Data-Source": "excel",
-                "X-Total-Count": String(items.length),
-            },
+        const groups = await computeAssignmentMetricGroups({
+            filter: assignmentFilterFromSearchParams(searchParams),
+            groupBy: "specialty",
+            grain: "visit",
         });
+        const bySpecialty = indexAssignmentGroups(groups, (group) => [
+            group.key,
+            group.labels.specialty ?? "",
+        ]);
+
+        return NextResponse.json(
+            items.map((item) => {
+                const fields = readAssignmentFields(
+                    bySpecialty.get(item.id) ??
+                        bySpecialty.get(item.id.toLowerCase()) ??
+                        bySpecialty.get(item.name) ??
+                        bySpecialty.get(item.name.toLowerCase())
+                );
+                return {
+                    ...mapExcelSpecialty(item),
+                    noServices: fields.visitsWithoutAssignments,
+                    avgServicesPerVisit: fields.avgAssignmentsPerVisit,
+                    totalServices: fields.assignedTotal,
+                };
+            }),
+            {
+                headers: {
+                    "X-Data-Source": "excel",
+                    "X-Total-Count": String(items.length),
+                },
+            }
+        );
     }
 
     return NextResponse.json(specialties);

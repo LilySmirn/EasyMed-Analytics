@@ -5,6 +5,12 @@ import {
     queryExcelEmployees,
     type ExcelEmployeeListItem,
 } from "@/lib/excelDataset/employees";
+import {
+    assignmentFilterFromSearchParams,
+    computeAssignmentMetricGroups,
+    indexAssignmentGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 function mapExcelEmployeeToDoctor(employee: ExcelEmployeeListItem): Doctor {
     return {
@@ -969,12 +975,35 @@ export async function GET(request: Request) {
             dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
         });
 
-        return NextResponse.json(employees.map(mapExcelEmployeeToDoctor), {
-            headers: {
-                "X-Data-Source": "excel",
-                "X-Total-Count": String(employees.length),
-            },
+        const groups = await computeAssignmentMetricGroups({
+            filter: assignmentFilterFromSearchParams(searchParams),
+            groupBy: "doctor",
+            grain: "visit",
         });
+        const byDoctor = indexAssignmentGroups(groups, (group) => [
+            group.labels.doctorId ?? "",
+            group.key,
+        ]);
+
+        return NextResponse.json(
+            employees.map((employee) => {
+                const fields = readAssignmentFields(
+                    byDoctor.get(employee.id) ?? byDoctor.get(employee.id.toLowerCase())
+                );
+                return {
+                    ...mapExcelEmployeeToDoctor(employee),
+                    totalServices: fields.assignedTotal,
+                    avgServicesPerVisit: fields.avgAssignmentsPerVisit,
+                    noServices: fields.visitsWithoutAssignments,
+                };
+            }),
+            {
+                headers: {
+                    "X-Data-Source": "excel",
+                    "X-Total-Count": String(employees.length),
+                },
+            }
+        );
     }
 
     return NextResponse.json(doctors);

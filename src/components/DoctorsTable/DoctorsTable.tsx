@@ -48,7 +48,7 @@ export interface Doctor {
     totalServices: number | null;
     avgServicesPerVisit: number | null;
     servicesPerVisit: number | null;
-    noServices: string | null;
+    noServices: number | string | null;
     avgBill: string | null;
     revenue: string | null;
     repeatAppointments: number;
@@ -144,6 +144,7 @@ export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
                                     columnKey={col.key}
                                     sortConfig={sortConfig}
                                     onSort={requestSort}
+                                    title={col.title}
                                 />
                             </TableCell>
                         ))}

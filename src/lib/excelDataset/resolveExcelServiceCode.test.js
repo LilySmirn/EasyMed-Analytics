@@ -39,8 +39,28 @@ function mapLine(visitId, item, service, index) {
         normalizedName,
         newName,
         price: linePrice == null || !Number.isFinite(Number(linePrice)) ? null : String(Number(linePrice)),
+        qty: item.qty ?? null,
+        serviceSourceId: item.serviceSourceId,
     };
 }
+
+test("mapping keeps duplicate visit-service lines of the same service", () => {
+    const first = mapLine(
+        "org1:1",
+        { serviceSourceId: "55", serviceId: "org1:55", price: 100, qty: 2, totalPrice: 200 },
+        { code: "A01", name: "Повтор", displayName: "Повтор", price: 100 },
+        0
+    );
+    const second = mapLine(
+        "org1:1",
+        { serviceSourceId: "55", serviceId: "org1:55", price: 100, qty: 1, totalPrice: 100 },
+        { code: "A01", name: "Повтор", displayName: "Повтор", price: 100 },
+        1
+    );
+    assert.notEqual(first.id, second.id);
+    assert.equal(first.serviceSourceId, "55");
+    assert.equal(second.qty, 1);
+});
 
 test("1) keeps nomenclature catalog code", () => {
     const mapped = mapLine(

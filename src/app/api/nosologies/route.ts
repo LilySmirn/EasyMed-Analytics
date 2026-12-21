@@ -5,6 +5,12 @@ import {
     queryExcelNosologies,
     type ExcelNosologyListItem,
 } from "@/lib/excelDataset/nosologies";
+import {
+    assignmentFilterFromSearchParams,
+    computeAssignmentMetricGroups,
+    indexAssignmentGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 function mapExcelNosology(item: ExcelNosologyListItem): Nosology {
     return {
@@ -52,12 +58,35 @@ export async function GET(request: Request) {
             dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
         });
 
-        return NextResponse.json(items.map(mapExcelNosology), {
-            headers: {
-                "X-Data-Source": "excel",
-                "X-Total-Count": String(items.length),
-            },
+        const groups = await computeAssignmentMetricGroups({
+            filter: assignmentFilterFromSearchParams(searchParams),
+            groupBy: "nosology",
+            grain: "visit-mkb",
         });
+        const byCode = indexAssignmentGroups(groups, (group) => [
+            group.key,
+            group.labels.mkbCode ?? "",
+        ]);
+
+        return NextResponse.json(
+            items.map((item) => {
+                const fields = readAssignmentFields(
+                    byCode.get(item.id) ?? byCode.get(item.id.toLowerCase())
+                );
+                return {
+                    ...mapExcelNosology(item),
+                    appointmentsWithoutServices: fields.visitsWithoutAssignments,
+                    totalServicesAssigned: fields.assignedTotal,
+                    avgServicesPerVisit: fields.avgAssignmentsPerVisit,
+                };
+            }),
+            {
+                headers: {
+                    "X-Data-Source": "excel",
+                    "X-Total-Count": String(items.length),
+                },
+            }
+        );
     }
 
     const nosologies = [

@@ -2,6 +2,7 @@ import { arithmeticMean } from "../aggregation/arithmeticMean.js";
 import { aggregateMetricValues, metricRegistry } from "../metrics/registry.js";
 import { normalizeMkbCode } from "../../clinicalRecommendations/normalizeText.js";
 import { defaultGrainForGroupBy } from "./dependencies.js";
+import "../metrics/definitions/assignments.js";
 
 /**
  * @typedef {import("./types.ts").AnalyticalGroupBy} AnalyticalGroupBy
@@ -130,20 +131,21 @@ export function aggregateAnalyticalUnits(units, options) {
         const status = item.status || "pending";
         if (status === "pending") {
             bucket.coverage.pending += 1;
+            pushMetricValues(bucket, metricIds, item, { krReady: false });
             continue;
         }
 
         if (status === "missing-kr") {
             bucket.coverage.missingKr += 1;
             bucket.coverage.ready += 1;
-            pushNullMetrics(bucket, metricIds);
+            pushMetricValues(bucket, metricIds, item, { krReady: false });
             continue;
         }
 
         if (status === "error") {
             bucket.coverage.error += 1;
             bucket.coverage.ready += 1;
-            pushNullMetrics(bucket, metricIds);
+            pushMetricValues(bucket, metricIds, item, { krReady: false });
             continue;
         }
 
@@ -159,25 +161,7 @@ export function aggregateAnalyticalUnits(units, options) {
             bucket.coverage.fallback += item.unit.coverage.fallback;
         }
 
-        for (const metricId of metricIds) {
-            const definition = metricRegistry.get(metricId);
-            const values = bucket.valuesByMetric.get(metricId);
-            const unitList = bucket.unitsForMetric.get(metricId);
-            if (!values || !unitList) continue;
-
-            let value = null;
-            if (item.unit && definition) {
-                if (item.unit.metrics && metricId in item.unit.metrics) {
-                    value = item.unit.metrics[metricId];
-                } else {
-                    value = definition.computeIndividual(item.unit);
-                }
-            } else if (item.unit && item.unit.metrics && metricId in item.unit.metrics) {
-                value = item.unit.metrics[metricId];
-            }
-            values.push(value);
-            unitList.push(item.unit);
-        }
+        pushMetricValues(bucket, metricIds, item, { krReady: true });
     }
 
     return Array.from(buckets.values()).map((bucket) => {
@@ -299,10 +283,61 @@ function resolveGroupStatus(coverage) {
     return "ok";
 }
 
-function pushNullMetrics(bucket, metricIds) {
+function metricNeedsClinicalRecommendations(definition) {
+    const requires = definition?.requires ?? [];
+    return requires.includes("clinicalRecommendations") || requires.includes("matching");
+}
+
+function buildMetricUnit(item) {
+    const visit = item.visit ?? null;
+    const unit = item.unit && typeof item.unit === "object" ? item.unit : {};
+    return {
+        ...unit,
+        visit,
+        services: visit?.services ?? unit.services ?? unit.source?.services ?? [],
+        source: unit.source ?? {
+            services: visit?.services ?? [],
+            mkbCodes: visit?.mkbCodes ?? [],
+            dateIso: visit?.dateIso ?? null,
+            employeeId: visit?.employeeId ?? null,
+            organizationKey: visit?.organizationKey ?? null,
+            specialty: visit?.specialty ?? null,
+        },
+    };
+}
+
+function computeMetricValue(item, metricId, krReady) {
+    const definition = metricRegistry.get(metricId);
+    if (!definition) {
+        if (item.unit?.metrics && metricId in item.unit.metrics) {
+            return item.unit.metrics[metricId];
+        }
+        return null;
+    }
+
+    // KR-independent metrics always use visit source fields, even when KR is pending.
+    if (!metricNeedsClinicalRecommendations(definition)) {
+        return definition.computeIndividual(buildMetricUnit(item));
+    }
+
+    if (!krReady || !item.unit) {
+        return null;
+    }
+
+    if (item.unit.metrics && metricId in item.unit.metrics) {
+        return item.unit.metrics[metricId];
+    }
+
+    return definition.computeIndividual(item.unit);
+}
+
+function pushMetricValues(bucket, metricIds, item, options) {
     for (const metricId of metricIds) {
-        bucket.valuesByMetric.get(metricId)?.push(null);
-        bucket.unitsForMetric.get(metricId)?.push(null);
+        const values = bucket.valuesByMetric.get(metricId);
+        const unitList = bucket.unitsForMetric.get(metricId);
+        if (!values || !unitList) continue;
+        values.push(computeMetricValue(item, metricId, options.krReady));
+        unitList.push(item.unit ?? item.visit ?? null);
     }
 }
 

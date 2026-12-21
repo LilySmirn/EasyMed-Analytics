@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { isExcelDataSource } from "@/lib/dataSource";
 import { queryExcelAppointments } from "@/lib/excelDataset/appointments";
+import {
+    assignmentFilterFromSearchParams,
+    computeAssignmentMetricGroups,
+    indexAssignmentGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 type Appointment = {
     id: string;
@@ -925,14 +931,37 @@ export async function GET(request: Request) {
             pageSize: searchParams.get("pageSize"),
         });
 
-        return NextResponse.json(result.items, {
-            headers: {
-                "X-Total-Count": String(result.total),
-                "X-Page": String(result.page),
-                "X-Page-Size": String(result.pageSize),
-                "X-Data-Source": "excel",
+        const groups = await computeAssignmentMetricGroups({
+            filter: assignmentFilterFromSearchParams(searchParams),
+            context: {
+                doctorId,
+                nosologyCode: searchParams.get("nosology"),
+                specialty: searchParams.get("specialty"),
             },
+            groupBy: "visit",
+            grain: "visit",
         });
+        const byVisit = indexAssignmentGroups(groups, (group) => [
+            group.labels.visitId ?? "",
+            group.key,
+        ]);
+
+        return NextResponse.json(
+            result.items.map((item) => ({
+                ...item,
+                assignedTotal: readAssignmentFields(
+                    byVisit.get(item.id) ?? byVisit.get(item.id.toLowerCase())
+                ).assignedTotal,
+            })),
+            {
+                headers: {
+                    "X-Total-Count": String(result.total),
+                    "X-Page": String(result.page),
+                    "X-Page-Size": String(result.pageSize),
+                    "X-Data-Source": "excel",
+                },
+            }
+        );
     }
 
     const toLocalDayTime = (value: string | null): number | undefined => {

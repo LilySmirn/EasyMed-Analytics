@@ -1,5 +1,6 @@
 import type { TableColumnSize } from "@/components/Table";
 import { Doctor } from "./DoctorsTable";
+import { VISITS_WITHOUT_ASSIGNMENTS_HINT } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 
 export type ColumnConfig = TableColumnSize & {
     label: string;
@@ -9,6 +10,7 @@ export type ColumnConfig = TableColumnSize & {
     link?: boolean;
     hidden?: boolean;
     align?: "left" | "center";
+    title?: string;
 };
 
 export const qualityColumns: ColumnConfig[] = [
@@ -22,7 +24,7 @@ export const qualityColumns: ColumnConfig[] = [
     { label: "Назначено сверх КР", key: "overKR", sortable: true, width: 132, minWidth: 132, align: "center" },
     { label: "Назначено всего услуг", key: "totalServices", sortable: true, width: 132, minWidth: 132, align: "center" },
     { label: "Ср. назначаемость на прием", key: "avgServicesPerVisit", sortable: true, width: 150, minWidth: 150, align: "center" },
-    { label: "Приемов без назначений", key: "noServices", sortable: true, width: 132, minWidth: 132, align: "center" },
+    { label: "Приемов без назначений", key: "noServices", sortable: true, width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
 ];
 
 export const financeColumns: ColumnConfig[] = [
@@ -30,7 +32,7 @@ export const financeColumns: ColumnConfig[] = [
     { label: "Приёмы", key: "appointments", sortable: true, width: 88, minWidth: 88, align: "center" },
     { label: "Первичные приёмы", key: "primary", sortable: true, width: 116, minWidth: 116, align: "center" },
     { label: "Повторные приёмы", key: "repeatAppointments", sortable: true, width: 116, minWidth: 116, align: "center" },
-    { label: "Приемов без назначений", key: "noServices", sortable: true, width: 132, minWidth: 132, align: "center" },
+    { label: "Приемов без назначений", key: "noServices", sortable: true, width: 132, minWidth: 132, align: "center", title: VISITS_WITHOUT_ASSIGNMENTS_HINT },
     { label: "ОУКР", key: "requiredKR", sortable: true, width: 84, minWidth: 84, align: "center" },
     { label: "Средняя назначаемость ОУКР", key: "assignedOUKRAvg", sortable: true, color: true, width: 152, minWidth: 152, align: "center" },
     { label: "Доля недореализованных ОУКР", key: "lostOUKRPercent", sortable: true, color: "reverse", hidden: true, width: 160, minWidth: 160, align: "center" },

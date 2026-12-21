@@ -41,6 +41,7 @@ import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText";
 
 /** Ensure test metric is registered when service loads. */
 import "@/lib/analytics/service/visitCountMetric.js";
+import "@/lib/analytics/metrics/definitions/assignments.js";
 
 export type ProcessAnalyticsChunkInput = AnalyticalQuery & {
     source: AnalyticalVisitSource;
@@ -189,6 +190,7 @@ async function runChunk(options: {
     } = options;
 
     const visits = await input.source.getVisits(normalizedFilter);
+    const visitsById = new Map(visits.map((visit) => [visit.id, visit]));
     const restrictMkb =
         normalizedFilter.mkbCodes.length > 0 ? normalizedFilter.mkbCodes : null;
 
@@ -288,6 +290,10 @@ async function runChunk(options: {
             grain,
             restrictMkbCodes: restrictMkb,
             lookupVisitMkb: (visitId, mkbCode) => {
+                if (!needsKr) {
+                    const visit = visitsById.get(visitId);
+                    return visit ? buildKrIndependentVisitMkbUnit(visit, mkbCode) : null;
+                }
                 const cached = readCachedProcessedVisitMkb(visitId, mkbCode, {
                     store,
                     datasetFingerprint: fingerprint,
@@ -296,36 +302,8 @@ async function runChunk(options: {
             },
             lookupVisit: (visitId) => {
                 if (!needsKr) {
-                    // Synthetic ready unit for visit-only metrics.
-                    return {
-                        visitId,
-                        visitType: null,
-                        source: {
-                            dateIso: null,
-                            employeeId: null,
-                            organizationKey: null,
-                            specialty: null,
-                            services: [],
-                            mkbCodes: [],
-                        },
-                        diagnoses: [],
-                        measures: [],
-                        unmatchedVisitServices: [],
-                        status: "ok",
-                        coverage: {
-                            diagnosesTotal: 0,
-                            diagnosesReady: 0,
-                            diagnosesPending: 0,
-                            diagnosesMissingKr: 0,
-                            diagnosesError: 0,
-                            fallback: 0,
-                        },
-                        metrics: Object.fromEntries(metricIds.map((id) => [id, 1])),
-                        oukr: null,
-                        matchedRequired: null,
-                        appointmentOukrPercent: null,
-                        availability: [{ kind: "visit", status: "ready" }],
-                    };
+                    const visit = visitsById.get(visitId);
+                    return visit ? buildKrIndependentVisitUnit(visit) : null;
                 }
                 const cached = readCachedProcessedVisit(visitId, {
                     store,
@@ -347,8 +325,8 @@ async function runChunk(options: {
     let unitsReady = 0;
     let unitsTotal = 0;
     if (!needsKr) {
-        unitsTotal = visits.length;
-        unitsReady = visits.length;
+        unitsTotal = grain === "visit-mkb" ? pairs.length : visits.length;
+        unitsReady = unitsTotal;
     } else if (grain === "visit") {
         unitsTotal = visits.length;
         for (const visit of visits) {
@@ -400,6 +378,64 @@ async function runChunk(options: {
         filter: normalizedFilter,
         grain,
         groupBy,
+    };
+}
+
+function buildKrIndependentVisitUnit(visit: AnalyticalVisit) {
+    return {
+        visitId: visit.id,
+        visitType: visit.visitType,
+        source: {
+            dateIso: visit.dateIso,
+            employeeId: visit.employeeId,
+            organizationKey: visit.organizationKey,
+            specialty: visit.specialty ?? null,
+            services: visit.services ?? [],
+            mkbCodes: visit.mkbCodes ?? [],
+        },
+        diagnoses: [],
+        measures: [],
+        unmatchedVisitServices: [],
+        status: "ok" as const,
+        coverage: {
+            diagnosesTotal: 0,
+            diagnosesReady: 0,
+            diagnosesPending: 0,
+            diagnosesMissingKr: 0,
+            diagnosesError: 0,
+            fallback: 0,
+        },
+        metrics: {},
+        oukr: null,
+        matchedRequired: null,
+        appointmentOukrPercent: null,
+        availability: [
+            { kind: "visit" as const, status: "ready" as const },
+            { kind: "assignments" as const, status: "ready" as const },
+        ],
+    };
+}
+
+function buildKrIndependentVisitMkbUnit(visit: AnalyticalVisit, mkbCode: string) {
+    return {
+        visitId: visit.id,
+        mkbCode,
+        status: "ok" as const,
+        selectedViaFallback: false,
+        fallbackReason: null,
+        recommendationId: null,
+        recommendationTitle: null,
+        selection: null,
+        measures: [],
+        unmatchedVisitServices: [],
+        metrics: {},
+        oukr: null,
+        matchedRequired: null,
+        appointmentOukrPercent: null,
+        availability: [
+            { kind: "visit" as const, status: "ready" as const },
+            { kind: "assignments" as const, status: "ready" as const },
+        ],
     };
 }
 

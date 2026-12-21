@@ -6,7 +6,12 @@ import type { VisitServiceForMatching } from "@/lib/clinicalRecommendations/type
  * Processed visit results live in `analytics/process/types`.
  */
 
-export type AnalyticalService = VisitServiceForMatching;
+export type AnalyticalService = VisitServiceForMatching & {
+    /** Source quantity from visit-service.qty; not a multiplier for assignment counts. */
+    qty?: number | null;
+    /** Unscoped clinic serviceID from the source line. */
+    serviceSourceId?: string | null;
+};
 
 export type AnalyticalDiagnosis = {
     /** Raw/display ICD code from the source (trimmed). */

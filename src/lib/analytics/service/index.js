@@ -8,3 +8,10 @@ export {
     aggregateProcessedSelection,
 } from "./aggregateBy.js";
 export { METRIC_VISIT_COUNT, registerVisitCountMetric } from "./visitCountMetric.js";
+export {
+    ASSIGNMENT_METRIC_IDS,
+    METRIC_ASSIGNED_TOTAL,
+    METRIC_AVG_ASSIGNMENTS_PER_VISIT,
+    METRIC_VISITS_WITHOUT_ASSIGNMENTS,
+    registerAssignmentMetrics,
+} from "../metrics/definitions/assignments.js";

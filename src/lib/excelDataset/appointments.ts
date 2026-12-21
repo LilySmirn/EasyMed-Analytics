@@ -6,6 +6,7 @@ import { formatMoney, toLocalDayTime } from "@/lib/excelDataset/format";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
 import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import { mapExcelVisitServiceLine } from "@/lib/excelDataset/mapVisitServices";
+import { isTechnicalAssignmentLine } from "@/lib/analytics/formulas/countRegisteredAssignments.js";
 import {
     MISSING_DATA_HINT,
     MISSING_DATA_LABEL,
@@ -235,19 +236,22 @@ function mapVisitServicesToDetails(
 ): ExcelAppointmentDetailItem[] {
     const visitServices = dataset.visitServicesByVisitId.get(visitId) ?? [];
 
-    return visitServices.map((item, index) => {
+    return visitServices.flatMap((item, index) => {
+        if (isTechnicalAssignmentLine(item)) return [];
         const service = dataset.servicesById.get(item.serviceId);
         const mapped = mapExcelVisitServiceLine(visitId, item, service, index);
-        return {
-            ...mapped,
-            // visit-service does not confirm assignment or completion status
-            assigned: null,
-            reasonNotAssigned: MISSING_DATA_LABEL,
-            completed: null,
-            isClinicalRecommendation: null,
-            isRequiredByClinicalRecommendation: null,
-            missingMetricsHint: MISSING_DATA_HINT,
-        };
+        return [
+            {
+                ...mapped,
+                // visit-service does not confirm assignment or completion status
+                assigned: null,
+                reasonNotAssigned: MISSING_DATA_LABEL,
+                completed: null,
+                isClinicalRecommendation: null,
+                isRequiredByClinicalRecommendation: null,
+                missingMetricsHint: MISSING_DATA_HINT,
+            },
+        ];
     });
 }
 

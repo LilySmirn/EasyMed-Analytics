@@ -46,7 +46,7 @@ AnalyticalVisitSource
 | Обработка | `src/lib/analytics/process/` | `processVisitMkb`, `processVisit`, `evaluateMeasures`, `projectAppointmentTable` |
 | Matching / KR selection | `src/lib/clinicalRecommendations/` | `selectRecommendation`, `matchServices`, `classifyMeasure`, `normalizeUpstream` |
 | Формулы | `src/lib/analytics/formulas/` | `computeAppointmentOukrPercent`, `formatDisplayPercent` |
-| Метрики | `src/lib/analytics/metrics/` | `metricRegistry`, `definitions/oukr.js` |
+| Метрики | `src/lib/analytics/metrics/` | `metricRegistry`, `definitions/oukr.js`, `definitions/assignments.js` |
 | Агрегация | `src/lib/analytics/aggregation/` + `service/aggregateBy.js` | `sum`, `arithmeticMean`, `aggregateAnalyticalUnits` |
 | Сервис | `src/lib/analytics/service/` | `createAnalyticsService`, `processChunk`, compact-cache, hydrate |
 | Клиент | `src/lib/analytics/client/` | `pollAnalyticsChunk`, `pollOukrEnrichment` |
@@ -155,6 +155,11 @@ Chunk runner через `resolveMetricDependencies` подтянет KR fetch.
 `requires` только `visit` / `diagnoses` / `assignments` (по необходимости).
 `needsClinicalRecommendations === false` — chunk не ждёт KR.
 Пример точки расширения: `METRIC_VISIT_COUNT` в `service/visitCountMetric.js`.
+Продуктовые KR-независимые метрики назначаемости:
+`METRIC_ASSIGNED_TOTAL`, `METRIC_AVG_ASSIGNMENTS_PER_VISIT`,
+`METRIC_VISITS_WITHOUT_ASSIGNMENTS` в `definitions/assignments.js`.
+Они считаются по строкам `AnalyticalVisit.services` (qty не множитель;
+технические `serviceID = 0` и `qty = 0` исключаются) и не ждут КР.
 
 ### Что переиспользуется
 
@@ -172,6 +177,7 @@ aggregateBy, display helpers.
 | Возможность | Статус |
 |---|---|
 | Регистрация метрик, sum / arithmeticMean | реализовано |
+| Назначено всего / ср. назначаемость / приёмы без назначений | реализовано, без КР |
 | Зависимости KR / без KR | реализовано (`resolveMetricDependencies`) |
 | Grain visit / visit-mkb, groupBy | реализовано |
 | Compact-cache + hydrate + metrics-only | реализовано |
