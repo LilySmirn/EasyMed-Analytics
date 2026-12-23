@@ -18,7 +18,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
-import { getPercentColor } from "@/utils/getPercentColor";
+import { getAnalyticalPercentColor, getPercentColor } from "@/utils/getPercentColor";
 import {
     formatDisplayNumber,
     formatDisplayPercent,
@@ -182,12 +182,19 @@ export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
                                 {columns.map((col) => {
                                     const percentValue = getCellPercentValue(col, doc);
                                     const colorClass =
-                                        col.color && percentValue != null
-                                            ? getPercentColor(
-                                                  percentValue,
-                                                  col.color === "reverse" ? "reverse" : undefined
-                                              )
-                                            : "";
+                                        col.key === "assignedOUKRAvg"
+                                            ? col.color
+                                                ? getAnalyticalPercentColor(doc.assignedOUKRAvg, {
+                                                      status: doc.oukrStatus,
+                                                      coverage: doc.oukrCoverage,
+                                                  })
+                                                : ""
+                                            : col.color && percentValue != null
+                                              ? getPercentColor(
+                                                    percentValue,
+                                                    col.color === "reverse" ? "reverse" : undefined
+                                                )
+                                              : "";
 
                                     return (
                                         <TableCell

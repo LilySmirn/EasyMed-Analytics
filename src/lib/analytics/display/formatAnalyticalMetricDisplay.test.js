@@ -121,14 +121,14 @@ test("ready count rounds fractional values for display", () => {
     );
 });
 
-test("partial with value adds asterisk and coverage hint", () => {
+test("partial with value keeps coverage hint without display asterisk", () => {
     const result = formatAnalyticalMetricDisplay({
         value: 50,
         status: "partial",
         kind: "percent",
         coverage: { ready: 3, total: 10 },
     });
-    assert.equal(result.text, "50%*");
+    assert.equal(result.text, "50%");
     assert.match(result.title ?? "", /3 из 10/);
 });
 
@@ -192,7 +192,7 @@ test("complete zero stays 0 without asterisk", () => {
     assert.equal(result.title, undefined);
 });
 
-test("incomplete zero is 0* and keeps coverage hint after processing finishes", () => {
+test("incomplete zero stays 0 and keeps coverage hint after processing finishes", () => {
     const result = formatAnalyticalMetricDisplay({
         value: 0,
         status: "partial",
@@ -207,13 +207,13 @@ test("incomplete zero is 0* and keeps coverage hint after processing finishes", 
             grain: "visit",
         },
     });
-    assert.equal(result.text, "0*");
+    assert.equal(result.text, "0");
     assert.match(result.title ?? "", /70 из 336 приёмов/);
     assert.match(result.title ?? "", /266 приёмов клинические рекомендации недоступны/);
     assert.doesNotMatch(result.title ?? "", /Готово:/);
 });
 
-test("ok status with incomplete coverage still shows asterisk", () => {
+test("ok status with incomplete coverage keeps coverage hint without asterisk", () => {
     const result = formatAnalyticalMetricDisplay({
         value: 76,
         status: "ok",
@@ -228,7 +228,7 @@ test("ok status with incomplete coverage still shows asterisk", () => {
         },
         subject: "Назначено сверх КР",
     });
-    assert.equal(result.text, "76*");
+    assert.equal(result.text, "76");
     assert.match(result.title ?? "", /70 из 336/);
     assert.match(result.title ?? "", /Показатель «Назначено сверх КР» рассчитан/);
 });
@@ -249,7 +249,7 @@ test("load errors are listed separately from missing KR", () => {
         },
         subject: "Назначено сверх КР",
     });
-    assert.equal(result.text, "203*");
+    assert.equal(result.text, "203");
     assert.match(result.title ?? "", /163 из 303 приёмов/);
     assert.match(result.title ?? "", /133 приёмов клинические рекомендации недоступны/);
     assert.match(result.title ?? "", /7 приёмов ошибки загрузки/);
@@ -271,7 +271,7 @@ test("visit-mkb grain uses pair wording and incomplete diagnosis coverage", () =
             grain: "visit-mkb",
         },
     });
-    assert.equal(result.text, "12*");
+    assert.equal(result.text, "12");
     assert.match(result.title ?? "", /7 из 10 пар приём × МКБ/);
     assert.match(result.title ?? "", /покрытие диагнозов неполное/);
 });

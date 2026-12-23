@@ -18,7 +18,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
-import { getPercentColor } from "@/utils/getPercentColor";
+import { getAnalyticalPercentColor, getPercentColor } from "@/utils/getPercentColor";
 import {
     formatDisplayNumber,
     formatDisplayPercent,
@@ -189,12 +189,19 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
                                 {columns.map((col) => {
                                     const percentValue = getCellPercentValue(col, item);
                                     const colorClass =
-                                        col.color && percentValue != null
-                                            ? getPercentColor(
-                                                  percentValue,
-                                                  col.color === "reverse" ? "reverse" : undefined
-                                              )
-                                            : undefined;
+                                        col.key === "assignedOUKRAvg"
+                                            ? col.color
+                                                ? getAnalyticalPercentColor(item.assignedOUKRAvg, {
+                                                      status: item.oukrStatus,
+                                                      coverage: item.oukrCoverage,
+                                                  })
+                                                : undefined
+                                            : col.color && percentValue != null
+                                              ? getPercentColor(
+                                                    percentValue,
+                                                    col.color === "reverse" ? "reverse" : undefined
+                                                )
+                                              : undefined;
 
                                     return (
                                         <TableCell

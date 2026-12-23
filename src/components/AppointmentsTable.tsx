@@ -18,7 +18,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
-import { getPercentColor } from "@/utils/getPercentColor";
+import { getAnalyticalPercentColor, getPercentColor } from "@/utils/getPercentColor";
 import {
     formatDisplayNumber,
     formatDisplayPercent,
@@ -68,16 +68,30 @@ interface AppointmentsTableProps {
     loading?: boolean;
 }
 
-const APPOINTMENT_COLUMNS: TableColumnSize[] = [
-    { minWidth: 200 },
-    { width: 84, minWidth: 84 },
-    { width: 124, minWidth: 124 },
-    { width: 124, minWidth: 124 },
-    { width: 124, minWidth: 124 },
-    { width: 156, minWidth: 156 },
-    { width: 132, minWidth: 132 },
-    { width: 120, minWidth: 120 },
-    { width: 150, minWidth: 150 },
+type AppointmentColumn = TableColumnSize & {
+    key:
+        | "date"
+        | "mkb"
+        | "requiredServices"
+        | "assignedRequired"
+        | "assignedTotal"
+        | "assignmentPercent"
+        | "completionPercent"
+        | "revenue"
+        | "lostRevenue";
+    hidden?: boolean;
+};
+
+const APPOINTMENT_COLUMNS: AppointmentColumn[] = [
+    { key: "date", minWidth: 200 },
+    { key: "mkb", width: 84, minWidth: 84 },
+    { key: "requiredServices", width: 124, minWidth: 124, hidden: true },
+    { key: "assignedRequired", width: 124, minWidth: 124 },
+    { key: "assignedTotal", width: 124, minWidth: 124 },
+    { key: "assignmentPercent", width: 156, minWidth: 156 },
+    { key: "completionPercent", width: 132, minWidth: 132, hidden: true },
+    { key: "revenue", width: 120, minWidth: 120 },
+    { key: "lostRevenue", width: 150, minWidth: 150 },
 ];
 
 function CompletionPercentCell({ value }: { value: number | null }) {
@@ -106,6 +120,7 @@ export function AppointmentsTable({
     const doctorId = searchParams.get("id");
     const nosologyId = searchParams.get("nosology");
     const specialty = searchParams.get("specialty");
+    const columns = APPOINTMENT_COLUMNS.filter((col) => !col.hidden);
 
     const items = data;
     const requestSort = (key: string) => {
@@ -119,37 +134,95 @@ export function AppointmentsTable({
     return (
         <div className="space-y-4">
             <TableRoot stickyHeader>
-                <Table columns={APPOINTMENT_COLUMNS}>
+                <Table columns={columns}>
                     <TableHead>
                         <TableRow>
-                            <TableHeaderCell>
-                                <SortableHeader
-                                    label="Дата / № приёма"
-                                    columnKey="date"
-                                    sortConfig={sortConfig}
-                                    onSort={requestSort}
-                                />
-                            </TableHeaderCell>
-                            <TableHeaderCell className="text-center">МКБ</TableHeaderCell>
-                            <TableHeaderCell className="text-center">Кол-во обяз. услуг</TableHeaderCell>
-                            <TableHeaderCell className="text-center">Назначено обяз.</TableHeaderCell>
-                            <TableHeaderCell className="text-center">Назначено всего</TableHeaderCell>
-                            <TableHeaderCell className="text-center">Процент назначений ОУКР</TableHeaderCell>
-                            <TableHeaderCell className="text-center">
-                                Выполнено
-                                <br />
-                                пациентами
-                            </TableHeaderCell>
-                            <TableHeaderCell className="text-center">Выручка</TableHeaderCell>
-                            <TableHeaderCell className="text-center">Потерянная выручка</TableHeaderCell>
+                            {columns.map((col) => {
+                                if (col.key === "date") {
+                                    return (
+                                        <TableHeaderCell key={col.key}>
+                                            <SortableHeader
+                                                label="Дата / № приёма"
+                                                columnKey="date"
+                                                sortConfig={sortConfig}
+                                                onSort={requestSort}
+                                            />
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "mkb") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            МКБ
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "requiredServices") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Кол-во обяз. услуг
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "assignedRequired") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Назначено обяз.
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "assignedTotal") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Назначено всего
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "assignmentPercent") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Процент назначений ОУКР
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "completionPercent") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Выполнено
+                                            <br />
+                                            пациентами
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                if (col.key === "revenue") {
+                                    return (
+                                        <TableHeaderCell key={col.key} className="text-center">
+                                            Выручка
+                                        </TableHeaderCell>
+                                    );
+                                }
+
+                                return (
+                                    <TableHeaderCell key={col.key} className="text-center">
+                                        Потерянная выручка
+                                    </TableHeaderCell>
+                                );
+                            })}
                         </TableRow>
                     </TableHead>
                     <TableBody>
                         {loading ? (
-                            <TableLoadingRow colSpan={9} />
+                            <TableLoadingRow colSpan={columns.length} />
                         ) : items.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={9} className="text-center text-gray-500">
+                                <TableCell colSpan={columns.length} className="text-center text-gray-500">
                                     Нет приёмов для выбранных фильтров
                                 </TableCell>
                             </TableRow>
@@ -159,76 +232,123 @@ export function AppointmentsTable({
                                     key={a.id}
                                     className={index % 2 === 0 ? "bg-white" : "bg-gray-50"}
                                 >
-                                    <TableCell>
-                                        <Link
-                                            href={{
-                                                pathname: `/appointments/${a.id}`,
-                                                query: {
-                                                    ...(doctorId ? { id: doctorId } : {}),
-                                                    ...(nosologyId ? { nosology: nosologyId } : {}),
-                                                    ...(specialty ? { specialty } : {}),
-                                                },
-                                            }}
-                                            className="text-blue-600 hover:underline"
-                                        >
-                                            {a.date} / {a.number}
-                                        </Link>
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <MissingDataValue value={a.diagnosisType?.[0]?.mkbCode} />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <AnalyticalMetricValue
-                                            value={a.requiredServices}
-                                            status={a.oukrStatus}
-                                            coverage={a.oukrCoverage}
-                                            kind="count"
-                                            className="text-center"
-                                        />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <AnalyticalMetricValue
-                                            value={a.assignedRequired}
-                                            status={a.oukrStatus}
-                                            coverage={a.oukrCoverage}
-                                            kind="count"
-                                            pendingLabel="Расчёт назначенных ОУКР…"
-                                            className="text-center"
-                                        />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <MissingDataValue
-                                            value={
-                                                a.assignedTotal == null
-                                                    ? null
-                                                    : formatDisplayNumber(a.assignedTotal)
-                                            }
-                                        />
-                                    </TableCell>
-                                    <TableCell
-                                        className={`text-center ${
-                                            a.assignmentPercent != null
-                                                ? getPercentColor(a.assignmentPercent)
-                                                : ""
-                                        }`}
-                                    >
-                                        <AnalyticalMetricValue
-                                            value={a.assignmentPercent}
-                                            status={a.oukrStatus}
-                                            coverage={a.oukrCoverage}
-                                            kind="percent"
-                                            className="text-center"
-                                        />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <CompletionPercentCell value={a.completionPercent} />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <MissingDataValue value={a.revenue} />
-                                    </TableCell>
-                                    <TableCell className="text-center">
-                                        <MissingDataValue value={a.lostRevenue} />
-                                    </TableCell>
+                                    {columns.map((col) => {
+                                        if (col.key === "date") {
+                                            return (
+                                                <TableCell key={col.key}>
+                                                    <Link
+                                                        href={{
+                                                            pathname: `/appointments/${a.id}`,
+                                                            query: {
+                                                                ...(doctorId ? { id: doctorId } : {}),
+                                                                ...(nosologyId ? { nosology: nosologyId } : {}),
+                                                                ...(specialty ? { specialty } : {}),
+                                                            },
+                                                        }}
+                                                        className="text-blue-600 hover:underline"
+                                                    >
+                                                        {a.date} / {a.number}
+                                                    </Link>
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "mkb") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <MissingDataValue value={a.diagnosisType?.[0]?.mkbCode} />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "requiredServices") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <AnalyticalMetricValue
+                                                        value={a.requiredServices}
+                                                        status={a.oukrStatus}
+                                                        coverage={a.oukrCoverage}
+                                                        kind="count"
+                                                        className="text-center"
+                                                    />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "assignedRequired") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <AnalyticalMetricValue
+                                                        value={a.assignedRequired}
+                                                        status={a.oukrStatus}
+                                                        coverage={a.oukrCoverage}
+                                                        kind="count"
+                                                        pendingLabel="Расчёт назначенных ОУКР…"
+                                                        className="text-center"
+                                                    />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "assignedTotal") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <MissingDataValue
+                                                        value={
+                                                            a.assignedTotal == null
+                                                                ? null
+                                                                : formatDisplayNumber(a.assignedTotal)
+                                                        }
+                                                    />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "assignmentPercent") {
+                                            return (
+                                                <TableCell
+                                                    key={col.key}
+                                                    className={`text-center ${getAnalyticalPercentColor(
+                                                        a.assignmentPercent,
+                                                        {
+                                                            status: a.oukrStatus,
+                                                            coverage: a.oukrCoverage,
+                                                        }
+                                                    )}`}
+                                                >
+                                                    <AnalyticalMetricValue
+                                                        value={a.assignmentPercent}
+                                                        status={a.oukrStatus}
+                                                        coverage={a.oukrCoverage}
+                                                        kind="percent"
+                                                        className="text-center"
+                                                    />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "completionPercent") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <CompletionPercentCell value={a.completionPercent} />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        if (col.key === "revenue") {
+                                            return (
+                                                <TableCell key={col.key} className="text-center">
+                                                    <MissingDataValue value={a.revenue} />
+                                                </TableCell>
+                                            );
+                                        }
+
+                                        return (
+                                            <TableCell key={col.key} className="text-center">
+                                                <MissingDataValue value={a.lostRevenue} />
+                                            </TableCell>
+                                        );
+                                    })}
                                 </TableRow>
                             ))
                         )}

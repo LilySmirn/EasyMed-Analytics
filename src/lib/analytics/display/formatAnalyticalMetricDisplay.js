@@ -217,7 +217,7 @@ export function formatAnalyticalMetricDisplay(input) {
         const formatted =
             input.kind === "percent" ? formatDisplayPercent(value) : formatDisplayNumber(value);
         return {
-            text: `${formatted}*`,
+            text: formatted,
             title: hint,
         };
     }

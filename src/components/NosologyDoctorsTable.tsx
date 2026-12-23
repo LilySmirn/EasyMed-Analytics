@@ -18,7 +18,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
-import { getPercentColor } from "@/utils/getPercentColor";
+import { getAnalyticalPercentColor, getPercentColor } from "@/utils/getPercentColor";
 import {
     formatDisplayNumber,
     formatDisplayPercent,
@@ -54,14 +54,42 @@ interface NosologyDoctorsTableProps {
     loading?: boolean;
 }
 
-const COLUMNS: Array<TableColumnSize & { align: "left" | "center" }> = [
-    { minWidth: 280, align: "left" },
-    { width: 128, minWidth: 128, align: "center" },
-    { width: 152, minWidth: 152, align: "center" },
-    { width: 132, minWidth: 132, align: "center" },
-    { width: 150, minWidth: 150, align: "center" },
-    { width: 120, minWidth: 120, align: "center" },
-    { width: 140, minWidth: 140, align: "center" },
+type NosologyDoctorColumn = TableColumnSize & {
+    key: keyof NosologyDoctor | "completionPercent";
+    label: string;
+    align: "left" | "center";
+    hidden?: boolean;
+    title?: string;
+};
+
+const COLUMNS: NosologyDoctorColumn[] = [
+    { key: "name", label: "ФИО врача", minWidth: 280, align: "left" },
+    {
+        key: "diagnosesCount",
+        label: "Кол-во диагнозов",
+        width: 128,
+        minWidth: 128,
+        align: "center",
+        title: "Количество уникальных посещений с выбранным диагнозом",
+    },
+    {
+        key: "assignPercent",
+        label: "Средняя назначаемость ОУКР",
+        width: 152,
+        minWidth: 152,
+        align: "center",
+    },
+    {
+        key: "completionPercent",
+        label: "Выполнено пациентами",
+        width: 132,
+        minWidth: 132,
+        align: "center",
+        hidden: true,
+    },
+    { key: "lostRevenue", label: "Потерянная выручка", width: 150, minWidth: 150, align: "center" },
+    { key: "revenue", label: "Выручка", width: 120, minWidth: 120, align: "center" },
+    { key: "avgAssign", label: "Ср. назначаемость", width: 140, minWidth: 140, align: "center" },
 ];
 
 export function NosologyDoctorsTable({
@@ -69,6 +97,7 @@ export function NosologyDoctorsTable({
     nosologyId,
     loading = false,
 }: NosologyDoctorsTableProps) {
+    const columns = COLUMNS.filter((col) => !col.hidden);
     const { items, requestSort, sortConfig } = useSortableData<NosologyDoctor>(
         data,
         "nosologyDoctorsSorting"
@@ -76,146 +105,150 @@ export function NosologyDoctorsTable({
 
     return (
         <TableRoot stickyHeader>
-            <Table columns={COLUMNS}>
+            <Table columns={columns}>
                 <TableHead>
                     <TableRow>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[0].align)}>
-                            <SortableHeader
-                                label="ФИО врача"
-                                columnKey="name"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[1].align)}>
-                            <SortableHeader
-                                label="Кол-во диагнозов"
-                                columnKey="diagnosesCount"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                                title="Количество уникальных посещений с выбранным диагнозом"
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[2].align)}>
-                            <SortableHeader
-                                label="Средняя назначаемость ОУКР"
-                                columnKey="assignPercent"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[3].align)}>
-                            <SortableHeader
-                                label="Выполнено пациентами"
-                                columnKey="completionPercent"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[4].align)}>
-                            <SortableHeader
-                                label="Потерянная выручка"
-                                columnKey="lostRevenue"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[5].align)}>
-                            <SortableHeader
-                                label="Выручка"
-                                columnKey="revenue"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
-                        <TableCell className={tableColumnAlignClass(COLUMNS[6].align)}>
-                            <SortableHeader
-                                label="Ср. назначаемость"
-                                columnKey="avgAssign"
-                                sortConfig={sortConfig}
-                                onSort={requestSort}
-                            />
-                        </TableCell>
+                        {columns.map((col) => (
+                            <TableCell key={col.key} className={tableColumnAlignClass(col.align)}>
+                                <SortableHeader
+                                    label={col.label}
+                                    columnKey={col.key}
+                                    sortConfig={sortConfig}
+                                    onSort={requestSort}
+                                    title={col.title}
+                                />
+                            </TableCell>
+                        ))}
                     </TableRow>
                 </TableHead>
                 <TableBody>
                     {loading ? (
-                        <TableLoadingRow colSpan={7} />
+                        <TableLoadingRow colSpan={columns.length} />
                     ) : items.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={7} className="text-center text-gray-500 py-8">
+                            <TableCell colSpan={columns.length} className="text-center text-gray-500 py-8">
                                 Нет данных по выбранным фильтрам
                             </TableCell>
                         </TableRow>
                     ) : (
                         items.map((doctor) => (
                             <TableRow key={doctor.id}>
-                                <TableCell className={tableColumnAlignClass(COLUMNS[0].align)}>
-                                    <Link
-                                        href={{
-                                            pathname: "/appointments",
-                                            query: {
-                                                id: doctor.id,
-                                                nosology: nosologyId,
-                                            },
-                                        }}
-                                        className="text-blue-600 hover:underline"
-                                    >
-                                        {doctor.name}
-                                    </Link>
-                                </TableCell>
-                                <TableCell
-                                    className={tableColumnAlignClass(COLUMNS[1].align)}
-                                    title="Количество уникальных посещений с выбранным диагнозом"
-                                >
-                                    {formatDisplayNumber(doctor.diagnosesCount)}
-                                </TableCell>
-                                <TableCell
-                                    className={cx(
-                                        tableColumnAlignClass(COLUMNS[2].align),
-                                        doctor.assignPercent != null
-                                            ? getPercentColor(doctor.assignPercent)
-                                            : undefined
-                                    )}
-                                >
-                                    <AnalyticalMetricValue
-                                        value={doctor.assignPercent}
-                                        status={doctor.oukrStatus}
-                                        coverage={doctor.oukrCoverage}
-                                        kind="percent"
-                                    />
-                                </TableCell>
-                                <TableCell
-                                    className={cx(
-                                        tableColumnAlignClass(COLUMNS[3].align),
-                                        doctor.completionPercent != null
-                                            ? getPercentColor(doctor.completionPercent)
-                                            : undefined
-                                    )}
-                                >
-                                    <MissingDataValue
-                                        value={
-                                            doctor.completionPercent == null
-                                                ? null
-                                                : formatDisplayPercent(doctor.completionPercent)
-                                        }
-                                    />
-                                </TableCell>
-                                <TableCell className={tableColumnAlignClass(COLUMNS[4].align)}>
-                                    <MissingDataValue value={doctor.revenue} />
-                                </TableCell>
-                                <TableCell className={tableColumnAlignClass(COLUMNS[5].align)}>
-                                    <MissingDataValue value={doctor.lostRevenue} />
-                                </TableCell>
-                                <TableCell className={tableColumnAlignClass(COLUMNS[6].align)}>
-                                    <MissingDataValue
-                                        value={
-                                            doctor.avgAssign == null
-                                                ? null
-                                                : formatDisplayNumber(doctor.avgAssign)
-                                        }
-                                    />
-                                </TableCell>
+                                {columns.map((col) => {
+                                    if (col.key === "name") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={tableColumnAlignClass(col.align)}
+                                            >
+                                                <Link
+                                                    href={{
+                                                        pathname: "/appointments",
+                                                        query: {
+                                                            id: doctor.id,
+                                                            nosology: nosologyId,
+                                                        },
+                                                    }}
+                                                    className="text-blue-600 hover:underline"
+                                                >
+                                                    {doctor.name}
+                                                </Link>
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    if (col.key === "diagnosesCount") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={tableColumnAlignClass(col.align)}
+                                                title={col.title}
+                                            >
+                                                {formatDisplayNumber(doctor.diagnosesCount)}
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    if (col.key === "assignPercent") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={cx(
+                                                    tableColumnAlignClass(col.align),
+                                                    getAnalyticalPercentColor(doctor.assignPercent, {
+                                                        status: doctor.oukrStatus,
+                                                        coverage: doctor.oukrCoverage,
+                                                    })
+                                                )}
+                                            >
+                                                <AnalyticalMetricValue
+                                                    value={doctor.assignPercent}
+                                                    status={doctor.oukrStatus}
+                                                    coverage={doctor.oukrCoverage}
+                                                    kind="percent"
+                                                />
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    if (col.key === "completionPercent") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={cx(
+                                                    tableColumnAlignClass(col.align),
+                                                    doctor.completionPercent != null
+                                                        ? getPercentColor(doctor.completionPercent)
+                                                        : undefined
+                                                )}
+                                            >
+                                                <MissingDataValue
+                                                    value={
+                                                        doctor.completionPercent == null
+                                                            ? null
+                                                            : formatDisplayPercent(doctor.completionPercent)
+                                                    }
+                                                />
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    if (col.key === "lostRevenue") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={tableColumnAlignClass(col.align)}
+                                            >
+                                                <MissingDataValue value={doctor.revenue} />
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    if (col.key === "revenue") {
+                                        return (
+                                            <TableCell
+                                                key={col.key}
+                                                className={tableColumnAlignClass(col.align)}
+                                            >
+                                                <MissingDataValue value={doctor.lostRevenue} />
+                                            </TableCell>
+                                        );
+                                    }
+
+                                    return (
+                                        <TableCell
+                                            key={col.key}
+                                            className={tableColumnAlignClass(col.align)}
+                                        >
+                                            <MissingDataValue
+                                                value={
+                                                    doctor.avgAssign == null
+                                                        ? null
+                                                        : formatDisplayNumber(doctor.avgAssign)
+                                                }
+                                            />
+                                        </TableCell>
+                                    );
+                                })}
                             </TableRow>
                         ))
                     )}

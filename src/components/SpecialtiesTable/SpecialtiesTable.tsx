@@ -18,7 +18,7 @@ import {
     type AnalyticalDisplayCoverage,
     type AnalyticalDisplayStatus,
 } from "@/components/AnalyticalMetricValue";
-import { getPercentColor } from "@/utils/getPercentColor";
+import { getAnalyticalPercentColor, getPercentColor } from "@/utils/getPercentColor";
 import {
     formatDisplayNumber,
     formatDisplayPercent,
@@ -190,12 +190,19 @@ export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
                                     const rawValue = spec[col.key];
                                     const percentValue = typeof rawValue === "number" ? rawValue : null;
                                     const colorClass =
-                                        col.color && percentValue != null
-                                            ? getPercentColor(
-                                                  percentValue,
-                                                  col.color === "reverse" ? "reverse" : undefined
-                                              )
-                                            : undefined;
+                                        col.key === "assignedOUKRAvg"
+                                            ? col.color
+                                                ? getAnalyticalPercentColor(spec.assignedOUKRAvg, {
+                                                      status: spec.oukrStatus,
+                                                      coverage: spec.oukrCoverage,
+                                                  })
+                                                : undefined
+                                            : col.color && percentValue != null
+                                              ? getPercentColor(
+                                                    percentValue,
+                                                    col.color === "reverse" ? "reverse" : undefined
+                                                )
+                                              : undefined;
 
                                     return (
                                         <TableCell
