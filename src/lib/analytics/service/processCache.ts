@@ -211,11 +211,12 @@ export function writeCachedProcessedVisitMkb(
         datasetFingerprint: string;
         krFingerprint: string;
         processed: ProcessedVisitMkb;
+        organizationKey?: string | null;
     },
     store: CacheStore = getDefaultAnalyticsCacheStore()
 ) {
     if (input.processed.status === "pending") return;
-    const compact = toCompactVisitMkb(input.processed);
+    const compact = toCompactVisitMkb(input.processed, input.organizationKey);
     const ttlMs = compact.status === "error" ? 60_000 : null;
 
     const record: StoredVisitMkb = {

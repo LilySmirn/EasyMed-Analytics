@@ -11,7 +11,7 @@ export type AnalyticalMetricValueProps = {
     value: number | null | undefined;
     status?: AnalyticalDisplayStatus;
     coverage?: AnalyticalDisplayCoverage | null;
-    kind: "count" | "percent";
+    kind: "count" | "percent" | "money";
     pendingLabel?: string;
     subject?: string;
     className?: string;

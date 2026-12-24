@@ -52,6 +52,7 @@ export interface Appointment {
     deviationPercent: number | null;
     revenue: string | null;
     lostRevenue: string | null;
+    lostRevenueValue?: number | null;
     employeePosition?: string | null;
     missingMetricsHint?: string;
 }
@@ -210,7 +211,11 @@ export function AppointmentsTable({
                                 }
 
                                 return (
-                                    <TableHeaderCell key={col.key} className="text-center">
+                                    <TableHeaderCell
+                                        key={col.key}
+                                        className="text-center"
+                                        title="Стоимость неназначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены"
+                                    >
                                         Потерянная выручка
                                     </TableHeaderCell>
                                 );
@@ -345,7 +350,19 @@ export function AppointmentsTable({
 
                                         return (
                                             <TableCell key={col.key} className="text-center">
-                                                <MissingDataValue value={a.lostRevenue} />
+                                                {a.oukrStatus ? (
+                                                    <AnalyticalMetricValue
+                                                        value={a.lostRevenueValue}
+                                                        status={a.oukrStatus}
+                                                        coverage={a.oukrCoverage}
+                                                        kind="money"
+                                                        pendingLabel="Расчёт потерянной выручки…"
+                                                        subject="Потерянная выручка"
+                                                        className="text-center"
+                                                    />
+                                                ) : (
+                                                    <MissingDataValue value={a.lostRevenue} />
+                                                )}
                                             </TableCell>
                                         );
                                     })}

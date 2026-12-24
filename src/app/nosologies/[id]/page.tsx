@@ -41,12 +41,14 @@ function mergeNosologyDoctorOukr(
                 ...row,
                 oukrStatus: "pending",
                 oukrCoverage: fields.coverage,
+                lostRevenueValue: fields.lostRevenue,
             };
         }
         return {
             ...row,
             requiredServices: fields.oukr,
             assignPercent: fields.assignability,
+            lostRevenueValue: fields.lostRevenue,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -60,6 +62,7 @@ function finalizeUnresolvedNosologyDoctorOukr(rows: NosologyDoctor[]): NosologyD
             ...row,
             requiredServices: null,
             assignPercent: null,
+            lostRevenueValue: null,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

@@ -45,6 +45,7 @@ export interface NosologyDoctor {
     deviationPercent: number | null;
     revenue: string | null;
     lostRevenue: string | null;
+    lostRevenueValue?: number | null;
     avgAssign: number | null;
 }
 
@@ -87,7 +88,7 @@ const COLUMNS: NosologyDoctorColumn[] = [
         align: "center",
         hidden: true,
     },
-    { key: "lostRevenue", label: "Потерянная выручка", width: 150, minWidth: 150, align: "center" },
+    { key: "lostRevenue", label: "Потерянная выручка", width: 150, minWidth: 150, align: "center", title: "Стоимость неназначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены" },
     { key: "revenue", label: "Выручка", width: 120, minWidth: 120, align: "center" },
     { key: "avgAssign", label: "Ср. назначаемость", width: 140, minWidth: 140, align: "center" },
 ];
@@ -218,7 +219,18 @@ export function NosologyDoctorsTable({
                                                 key={col.key}
                                                 className={tableColumnAlignClass(col.align)}
                                             >
-                                                <MissingDataValue value={doctor.revenue} />
+                                                {doctor.oukrStatus ? (
+                                                    <AnalyticalMetricValue
+                                                        value={doctor.lostRevenueValue}
+                                                        status={doctor.oukrStatus}
+                                                        coverage={doctor.oukrCoverage}
+                                                        kind="money"
+                                                        pendingLabel="Расчёт потерянной выручки…"
+                                                        subject="Потерянная выручка"
+                                                    />
+                                                ) : (
+                                                    <MissingDataValue value={doctor.lostRevenue} />
+                                                )}
                                             </TableCell>
                                         );
                                     }
@@ -229,7 +241,7 @@ export function NosologyDoctorsTable({
                                                 key={col.key}
                                                 className={tableColumnAlignClass(col.align)}
                                             >
-                                                <MissingDataValue value={doctor.lostRevenue} />
+                                                <MissingDataValue value={doctor.revenue} />
                                             </TableCell>
                                         );
                                     }

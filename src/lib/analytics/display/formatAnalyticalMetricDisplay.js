@@ -2,6 +2,7 @@ import {
     formatDisplayNumber,
     formatDisplayPercent,
 } from "../formulas/formatDisplayPercent.js";
+import { LOST_REVENUE_HINT } from "../formulas/lostRevenue.js";
 
 /** @typedef {"ok"|"pending"|"partial"|"missing-kr"|"error"|"empty"|null|undefined} AnalyticalDisplayStatus */
 
@@ -157,7 +158,7 @@ function coverageHint(coverage, metric, subject) {
  *   value: number|null|undefined,
  *   status?: AnalyticalDisplayStatus,
  *   coverage?: AnalyticalDisplayCoverage|null,
- *   kind: "count"|"percent",
+ *   kind: "count"|"percent"|"money",
  *   pendingLabel?: string,
  *   subject?: string,
  * }} input
@@ -169,7 +170,7 @@ export function formatAnalyticalMetricDisplay(input) {
     if (status === "ok" && isCoverageIncomplete(coverage)) {
         status = "partial";
     }
-    const metric = input.kind === "percent" ? "percent" : "oukr";
+    const metric = input.kind === "percent" ? "percent" : input.kind === "money" ? "money" : "oukr";
     const value = input.value;
     const hasValue = value != null && Number.isFinite(value);
 
@@ -183,7 +184,9 @@ export function formatAnalyticalMetricDisplay(input) {
                     ? `Расчёт: ${input.subject}…`
                     : metric === "oukr"
                       ? "Расчёт ОУКР…"
-                      : "Расчёт средней назначаемости ОУКР…"),
+                      : metric === "money"
+                        ? "Расчёт потерянной выручки…"
+                        : "Расчёт средней назначаемости ОУКР…"),
             pending: true,
         };
     }
@@ -207,15 +210,16 @@ export function formatAnalyticalMetricDisplay(input) {
     }
 
     if (status === "partial") {
-        const hint = coverageHint(coverage, metric, input.subject);
+        const hint = [input.kind === "money" ? LOST_REVENUE_HINT : null, coverageHint(coverage, metric, input.subject)]
+            .filter(Boolean)
+            .join(" ");
         if (!hasValue) {
             return {
                 text: MISSING,
                 title: hint,
             };
         }
-        const formatted =
-            input.kind === "percent" ? formatDisplayPercent(value) : formatDisplayNumber(value);
+        const formatted = formatMetricValue(value, input.kind);
         return {
             text: formatted,
             title: hint,
@@ -237,7 +241,22 @@ export function formatAnalyticalMetricDisplay(input) {
     const fallbackHint =
         coverage && coverage.fallback > 0 ? `fallback: ${coverage.fallback}` : undefined;
     return {
-        text: formatDisplayNumber(value),
-        title: fallbackHint,
+        text: formatMetricValue(value, input.kind),
+        title: input.kind === "money" ? LOST_REVENUE_HINT : fallbackHint,
     };
+}
+
+function formatMetricValue(value, kind) {
+    if (kind === "percent") return formatDisplayPercent(value);
+    if (kind === "money") return formatMoneyDisplay(value);
+    return formatDisplayNumber(value);
+}
+
+function formatMoneyDisplay(value) {
+    if (!Number.isFinite(value)) return "—";
+    const rounded = Math.round(value);
+    const formatted = Math.abs(rounded)
+        .toString()
+        .replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return `${rounded < 0 ? "-" : ""}${formatted} ₽`;
 }

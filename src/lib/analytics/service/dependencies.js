@@ -14,6 +14,7 @@ import { metricRegistry } from "../metrics/registry.js";
  *   requires: Set<DataDependencyKind>,
  *   needsClinicalRecommendations: boolean,
  *   needsMatching: boolean,
+ *   needsFinance: boolean,
  * }}
  */
 export function resolveMetricDependencies(metricIds) {
@@ -36,6 +37,7 @@ export function resolveMetricDependencies(metricIds) {
         requires,
         needsClinicalRecommendations: requires.has("clinicalRecommendations"),
         needsMatching: requires.has("matching"),
+        needsFinance: requires.has("finance"),
     };
 }
 

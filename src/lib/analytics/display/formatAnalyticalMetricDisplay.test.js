@@ -5,6 +5,33 @@ import {
     normalizeAnalyticalDisplayStatus,
 } from "./formatAnalyticalMetricDisplay.js";
 
+test("money kind formats lost revenue with the existing currency display", () => {
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 1300,
+            status: "ok",
+            kind: "money",
+        }).text,
+        "1 300 ₽"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: 0,
+            status: "ok",
+            kind: "money",
+        }).text,
+        "0 ₽"
+    );
+    assert.equal(
+        formatAnalyticalMetricDisplay({
+            value: null,
+            status: "ok",
+            kind: "money",
+        }).text,
+        "—"
+    );
+});
+
 test("normalizeAnalyticalDisplayStatus maps empty → missing-kr", () => {
     assert.equal(normalizeAnalyticalDisplayStatus("empty"), "missing-kr");
     assert.equal(normalizeAnalyticalDisplayStatus("ok"), "ok");

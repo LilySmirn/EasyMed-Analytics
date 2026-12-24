@@ -44,6 +44,7 @@ function mergeAppointmentOukr(
                 ...row,
                 oukrStatus: "pending",
                 oukrCoverage: fields.coverage,
+                lostRevenueValue: fields.lostRevenue,
             };
         }
         return {
@@ -51,6 +52,7 @@ function mergeAppointmentOukr(
             requiredServices: fields.oukr,
             assignedRequired: fields.matchedRequired,
             assignmentPercent: fields.assignability,
+            lostRevenueValue: fields.lostRevenue,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -65,6 +67,7 @@ function finalizeUnresolvedAppointmentOukr(rows: Appointment[]): Appointment[] {
             requiredServices: null,
             assignedRequired: null,
             assignmentPercent: null,
+            lostRevenueValue: null,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

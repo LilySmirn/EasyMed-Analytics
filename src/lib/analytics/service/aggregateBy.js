@@ -5,6 +5,7 @@ import { defaultGrainForGroupBy } from "./dependencies.js";
 import "../metrics/definitions/assignments.js";
 import "../metrics/definitions/assignedBeyondKr.js";
 import "../metrics/definitions/oukrDeviation.js";
+import "../metrics/definitions/lostRevenue.js";
 
 /**
  * @typedef {import("./types.ts").AnalyticalGroupBy} AnalyticalGroupBy
@@ -136,8 +137,7 @@ export function aggregateAnalyticalUnits(units, options) {
             applyMetricCoverage(metricCoverage, metricId, unitAvailability);
         }
 
-        const krReady = unitAvailability === "calculated";
-        pushMetricValues(bucket, metricIds, item, { krReady });
+        pushMetricValues(bucket, metricIds, item, { unitAvailability });
     }
 
     return Array.from(buckets.values()).map((bucket) => {
@@ -414,7 +414,11 @@ function buildMetricUnit(item) {
     };
 }
 
-function computeMetricValue(item, metricId, krReady) {
+function metricAllowsPartialDiagnosisCoverage(definition) {
+    return Boolean(definition?.completeness?.allowPartialDiagnosisCoverage);
+}
+
+function computeMetricValue(item, metricId, unitAvailability) {
     const definition = metricRegistry.get(metricId);
     if (!definition) {
         if (item.unit?.metrics && metricId in item.unit.metrics) {
@@ -427,6 +431,10 @@ function computeMetricValue(item, metricId, krReady) {
     if (!metricNeedsClinicalRecommendations(definition)) {
         return definition.computeIndividual(buildMetricUnit(item));
     }
+
+    const krReady =
+        unitAvailability === "calculated" ||
+        (unitAvailability === "incomplete" && metricAllowsPartialDiagnosisCoverage(definition));
 
     if (!krReady || !item.unit) {
         return null;
@@ -444,7 +452,7 @@ function pushMetricValues(bucket, metricIds, item, options) {
         const values = bucket.valuesByMetric.get(metricId);
         const unitList = bucket.unitsForMetric.get(metricId);
         if (!values || !unitList) continue;
-        values.push(computeMetricValue(item, metricId, options.krReady));
+        values.push(computeMetricValue(item, metricId, options.unitAvailability));
         unitList.push(item.unit ?? item.visit ?? null);
     }
 }

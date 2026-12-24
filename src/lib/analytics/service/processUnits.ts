@@ -8,11 +8,17 @@ import {
 } from "@/lib/analytics/metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "@/lib/analytics/metrics/definitions/oukrDeviation.js";
+import { METRIC_LOST_REVENUE } from "@/lib/analytics/metrics/definitions/lostRevenue.js";
 import {
     computeAssignedBeyondKr,
     unmatchedAssignmentsAcrossSelectedKr,
 } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 import { computeOukrDeviation } from "@/lib/analytics/formulas/oukrDeviation.js";
+import {
+    attachLostRevenue,
+    emptyLostRevenueCompleteness,
+} from "@/lib/analytics/formulas/lostRevenue.js";
+import { getOrganizationPriceFingerprint } from "@/lib/analytics/finance/organizationPriceCatalog.js";
 import { rollupMeasuresFromMatchPairs } from "@/lib/analytics/process/buildMeasuresFromMatchPairs.js";
 import { computeRequiredMeasureStats } from "@/lib/analytics/process/measureStats.js";
 import { processVisit } from "@/lib/analytics/process/processVisit.js";
@@ -100,10 +106,30 @@ export function getOrProcessVisitMkb(input: {
             compact?: import("@/lib/analytics/service/compactCache").CompactVisitMkbRecord;
         };
         if (cached) {
-            if (input.hydrate && cached.compact) {
-                return hydrateVisitMkb(cached.compact, visit, store);
+            const currentPriceFp = getOrganizationPriceFingerprint(visit.organizationKey);
+            if (cached.compact && cached.compact.priceFingerprint !== currentPriceFp) {
+                const repriced = repriceVisitMkbFromCompact({
+                    compact: cached.compact,
+                    visit,
+                    store,
+                    datasetFingerprint,
+                    krFingerprint: kr.fingerprint,
+                });
+                if (repriced) {
+                    if (input.hydrate) return repriced;
+                    return {
+                        ...repriced,
+                        measures: [],
+                        unmatchedVisitServices: [],
+                        selection: null,
+                    };
+                }
+            } else {
+                if (input.hydrate && cached.compact) {
+                    return hydrateVisitMkb(cached.compact, visit, store);
+                }
+                return cached.processed;
             }
-            return cached.processed;
         }
     }
 
@@ -115,6 +141,7 @@ export function getOrProcessVisitMkb(input: {
         krStatus: kr.krStatus,
         candidates: kr.candidates,
         krError: kr.krError,
+        organizationKey: visit.organizationKey,
     }) as ProcessedVisitMkb;
 
     // Count actual matching only when KR payload is available (not pending placeholders).
@@ -130,11 +157,38 @@ export function getOrProcessVisitMkb(input: {
             datasetFingerprint,
             krFingerprint: kr.fingerprint,
             processed,
+            organizationKey: visit.organizationKey,
         },
         store
     );
 
     return processed;
+}
+
+function repriceVisitMkbFromCompact(input: {
+    compact: CompactVisitMkbRecord;
+    visit: AnalyticalVisit;
+    store: CacheStore;
+    datasetFingerprint: string;
+    krFingerprint: string;
+}): ProcessedVisitMkb | null {
+    const hydrated = hydrateVisitMkb(input.compact, input.visit, input.store);
+    if (hydrated.status === "error" && input.compact.status === "ok") {
+        return null;
+    }
+    attachLostRevenue(hydrated, input.visit.organizationKey);
+    writeCachedProcessedVisitMkb(
+        {
+            visitId: input.visit.id,
+            mkbCode: input.compact.mkbCode,
+            datasetFingerprint: input.datasetFingerprint,
+            krFingerprint: input.krFingerprint,
+            processed: hydrated,
+            organizationKey: input.visit.organizationKey,
+        },
+        input.store
+    );
+    return hydrated;
 }
 
 /**
@@ -179,7 +233,13 @@ export function getOrProcessVisit(input: {
         compact?: import("@/lib/analytics/service/compactCache").CompactVisitRecord;
     };
 
-    if (cached && !input.hydrate) {
+    const currentPriceFp = getOrganizationPriceFingerprint(visit.organizationKey);
+    if (
+        cached &&
+        !input.hydrate &&
+        (cached.compact?.priceFingerprint == null ||
+            cached.compact.priceFingerprint === currentPriceFp)
+    ) {
         return cached.processed;
     }
 
@@ -201,8 +261,38 @@ export function getOrProcessVisit(input: {
         })
         .filter(Boolean) as CompactVisitMkbRecord[];
 
-    if (cached?.compact && input.hydrate && diagnosisRecords.length === mkbCodes.length) {
-        return hydrateVisit(cached.compact, visit, diagnosisRecords, store);
+    const visitPriceFresh =
+        cached?.compact?.priceFingerprint == null ||
+        cached.compact.priceFingerprint === currentPriceFp;
+    if (
+        cached?.compact &&
+        input.hydrate &&
+        diagnosisRecords.length === mkbCodes.length
+    ) {
+        const hydrated = hydrateVisit(cached.compact, visit, diagnosisRecords, store);
+        if (visitPriceFresh) {
+            return hydrated;
+        }
+        if (
+            hydrated.status === "ok" ||
+            (hydrated.status === "partial" && hydrated.coverage.diagnosesPending === 0)
+        ) {
+            attachLostRevenue(hydrated, visit.organizationKey, {
+                krPartial: hydrated.status === "partial",
+            });
+        }
+        if (hydrated.status !== "pending") {
+            writeCachedProcessedVisit(
+                {
+                    visitId: visit.id,
+                    datasetFingerprint,
+                    krFingerprint: combinedFp,
+                    processed: hydrated,
+                },
+                store
+            );
+        }
+        return hydrated;
     }
 
     // Aggregation path: roll up metrics from compact matchPairs + shared KR refs (no rematch).
@@ -365,11 +455,12 @@ function buildVisitFromCompactDiagnoses(
         [METRIC_OUKR_DEVIATION]: visitKrMetricsReady
             ? computeOukrDeviation(stats.oukr, stats.matchedRequired)
             : null,
+        [METRIC_LOST_REVENUE]: null,
     };
 
     // Diagnoses left empty here — compact visit cache stores diagnosisKeys only.
     // Full diagnoses are hydrated on demand via getAppointmentDetails / hydrate=true.
-    return {
+    const processedVisit = {
         visitId: visit.id,
         visitType: visit.visitType,
         source: {
@@ -395,6 +486,7 @@ function buildVisitFromCompactDiagnoses(
             oukr: item.oukr,
             matchedRequired: item.matchedRequired,
             appointmentOukrPercent: item.appointmentOukrPercent,
+            lostRevenueCompleteness: item.lostRevenueCompleteness ?? null,
             availability: item.availability,
             error: item.error ?? null,
         })),
@@ -406,31 +498,56 @@ function buildVisitFromCompactDiagnoses(
         oukr: metrics[METRIC_OUKR],
         matchedRequired: metrics[METRIC_MATCHED_REQUIRED],
         appointmentOukrPercent: metrics[METRIC_OUKR_ASSIGNABILITY],
+        lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: [
-            { kind: "visit", status: "ready" },
+            { kind: "visit" as const, status: "ready" as const },
             {
-                kind: "diagnoses",
-                status: coverage.diagnosesTotal > 0 ? "ready" : "missing",
+                kind: "diagnoses" as const,
+                status: (coverage.diagnosesTotal > 0 ? "ready" : "missing") as
+                    | "ready"
+                    | "missing",
             },
-            { kind: "assignments", status: "ready" },
+            { kind: "assignments" as const, status: "ready" as const },
             {
-                kind: "clinicalRecommendations",
-                status:
-                    status === "ok"
-                        ? "ready"
-                        : status === "pending"
-                          ? "pending"
-                          : status === "partial"
-                            ? "partial"
-                            : status === "missing-kr"
-                              ? "missing"
-                              : status === "error"
-                                ? "error"
-                                : "not-required",
+                kind: "clinicalRecommendations" as const,
+                status: (status === "ok"
+                    ? "ready"
+                    : status === "pending"
+                      ? "pending"
+                      : status === "partial"
+                        ? "partial"
+                        : status === "missing-kr"
+                          ? "missing"
+                          : status === "error"
+                            ? "error"
+                            : "not-required") as
+                    | "ready"
+                    | "pending"
+                    | "partial"
+                    | "missing"
+                    | "error"
+                    | "not-required",
             },
-            { kind: "matching", status: status === "ok" ? "ready" : "not-required" },
+            {
+                kind: "matching" as const,
+                status: (status === "ok" ? "ready" : "not-required") as "ready" | "not-required",
+            },
+            {
+                kind: "finance" as const,
+                status: (status === "ok" || status === "partial" ? "ready" : "not-required") as
+                    | "ready"
+                    | "not-required",
+            },
         ],
     };
+
+    if (status === "ok" || (status === "partial" && coverage.diagnosesPending === 0)) {
+        attachLostRevenue(processedVisit, visit.organizationKey, {
+            krPartial: status === "partial",
+        });
+    }
+
+    return processedVisit;
 }
 
 function resolveVisitStatusFromCoverage(

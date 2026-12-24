@@ -97,6 +97,8 @@ export type ProcessedVisitMkb = {
     oukr: number | null;
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
+    /** Completeness of lost-revenue pricing; independent of the numeric metric. */
+    lostRevenueCompleteness?: LostRevenueCompleteness | null;
     availability: DataAvailability[];
     error?: string | null;
 };
@@ -140,7 +142,29 @@ export type ProcessedVisit = {
     oukr: number | null;
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
+    /** Completeness of lost-revenue pricing; independent of the numeric metric. */
+    lostRevenueCompleteness?: LostRevenueCompleteness | null;
     availability: DataAvailability[];
+};
+
+/** Compact completeness payload for lost revenue. */
+export type LostRevenueCompleteness = {
+    knownSum: number | null;
+    unassigned: number;
+    priced: number;
+    noMatch: number;
+    priceConflict: number;
+    invalidPrice: number;
+    krStatus: DataAvailabilityStatus;
+    complete: boolean;
+    status:
+        | "complete"
+        | "partial-prices"
+        | "partial-kr"
+        | "missing-kr"
+        | "pending"
+        | "error"
+        | "empty";
 };
 
 export type EvaluateMeasuresInput = {

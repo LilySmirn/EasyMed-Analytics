@@ -7,11 +7,16 @@ import {
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
+import { METRIC_LOST_REVENUE } from "../metrics/definitions/lostRevenue.js";
 import {
     computeAssignedBeyondKr,
     unmatchedAssignmentsAcrossSelectedKr,
 } from "../formulas/countAssignedBeyondKr.js";
 import { computeOukrDeviation } from "../formulas/oukrDeviation.js";
+import {
+    attachLostRevenue,
+    emptyLostRevenueCompleteness,
+} from "../formulas/lostRevenue.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { mergeProcessedMeasures } from "./mergeProcessedMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
@@ -70,6 +75,7 @@ export function processVisit(input) {
                     candidates: kr?.candidates ?? [],
                     allowedRecommendationIds: input.allowedRecommendationIds ?? null,
                     krError: kr?.error ?? null,
+                    organizationKey: visit.organizationKey,
                 })
             );
         }
@@ -150,9 +156,10 @@ export function processVisit(input) {
         [METRIC_OUKR_DEVIATION]: visitKrMetricsReady
             ? computeOukrDeviation(stats.oukr, stats.matchedRequired)
             : null,
+        [METRIC_LOST_REVENUE]: null,
     };
 
-    return {
+    const processed = {
         visitId,
         visitType: visit.visitType,
         source: {
@@ -172,8 +179,17 @@ export function processVisit(input) {
         oukr: metrics[METRIC_OUKR],
         matchedRequired: metrics[METRIC_MATCHED_REQUIRED],
         appointmentOukrPercent: metrics[METRIC_OUKR_ASSIGNABILITY],
+        lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: buildVisitAvailability(status, coverage),
     };
+
+    if (status === "ok" || (status === "partial" && coverage.diagnosesPending === 0)) {
+        attachLostRevenue(processed, visit.organizationKey, {
+            krPartial: status === "partial",
+        });
+    }
+
+    return processed;
 }
 
 /**
@@ -227,6 +243,10 @@ function buildVisitAvailability(status, coverage) {
         {
             kind: "matching",
             status: krStatus === "ready" || krStatus === "partial" ? krStatus : "not-required",
+        },
+        {
+            kind: "finance",
+            status: krStatus === "ready" || krStatus === "partial" ? "ready" : "not-required",
         },
     ];
 }

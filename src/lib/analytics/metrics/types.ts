@@ -47,7 +47,13 @@ export type MetricDefinition<TUnit extends MetricUnit = MetricUnit> = {
     requires: DataDependencyKind[];
     aggregation: AggregationKind;
     nullPolicy?: MetricNullPolicy;
-    completeness?: MetricCompletenessPolicy;
+    completeness?: MetricCompletenessPolicy & {
+        /**
+         * When true, a visit with incomplete diagnosis coverage may still contribute
+         * a value computed from the reliably processed KR part.
+         */
+        allowPartialDiagnosisCoverage?: boolean;
+    };
     /**
      * Individual formula for one calculation unit.
      * Return null when the value is undefined / must be excluded.

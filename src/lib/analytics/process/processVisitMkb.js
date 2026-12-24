@@ -8,8 +8,13 @@ import {
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
+import { METRIC_LOST_REVENUE } from "../metrics/definitions/lostRevenue.js";
 import { computeAssignedBeyondKr } from "../formulas/countAssignedBeyondKr.js";
 import { computeOukrDeviation } from "../formulas/oukrDeviation.js";
+import {
+    attachLostRevenue,
+    emptyLostRevenueCompleteness,
+} from "../formulas/lostRevenue.js";
 import { evaluateMeasures } from "./evaluateMeasures.js";
 import { computeRequiredMeasureStats } from "./measureStats.js";
 
@@ -40,10 +45,12 @@ function emptyProcessedMkb(visitId, mkbCode, status, extra = {}) {
             [METRIC_OUKR_ASSIGNABILITY]: null,
             [METRIC_ASSIGNED_BEYOND_KR]: null,
             [METRIC_OUKR_DEVIATION]: null,
+            [METRIC_LOST_REVENUE]: null,
         },
         oukr: null,
         matchedRequired: null,
         appointmentOukrPercent: null,
+        lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: [
             {
                 kind: "clinicalRecommendations",
@@ -75,6 +82,7 @@ function emptyProcessedMkb(visitId, mkbCode, status, extra = {}) {
  *   candidates?: ClinicalRecommendationCandidate[] | null,
  *   allowedRecommendationIds?: string[] | null,
  *   krError?: string | null,
+ *   organizationKey?: string | null,
  * }} input
  * @returns {ProcessedVisitMkb}
  */
@@ -150,18 +158,22 @@ export function processVisitMkb(input) {
                 recommendationId: selection.selected.candidate.id,
             }),
             [METRIC_OUKR_DEVIATION]: computeOukrDeviation(stats.oukr, stats.matchedRequired),
+            [METRIC_LOST_REVENUE]: null,
         },
         oukr: stats.oukr,
         matchedRequired: stats.matchedRequired,
         appointmentOukrPercent,
+        lostRevenueCompleteness: emptyLostRevenueCompleteness("ok"),
         availability: [
             { kind: "visit", status: "ready" },
             { kind: "diagnoses", status: "ready" },
             { kind: "assignments", status: "ready" },
             { kind: "clinicalRecommendations", status: "ready" },
             { kind: "matching", status: "ready" },
+            { kind: "finance", status: "ready" },
         ],
     };
 
+    attachLostRevenue(processed, input.organizationKey ?? null);
     return processed;
 }

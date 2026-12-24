@@ -41,6 +41,7 @@ import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/format
 
 const LOADING_HINT = "Загрузка показателей…";
 const OUKR_CARD_TITLE = "Соблюдение ОУКР";
+const LOST_REVENUE_CARD_TITLE = "Потерянная выручка";
 const OUKR_PENDING_DISPLAY = "…";
 
 const cardConfigs: MetricCardConfig[] = [
@@ -63,7 +64,8 @@ const isExcelClient =
 function factValueForCard(
     title: string,
     totals: ExcelHomeMetricsResponse["totals"],
-    oukrAssignability: number | null = null
+    oukrAssignability: number | null = null,
+    lostRevenue: number | null = null
 ): number | null {
     switch (title) {
         case "Приёмы":
@@ -76,9 +78,73 @@ function factValueForCard(
             return totals.repeatedVisits;
         case OUKR_CARD_TITLE:
             return oukrAssignability;
+        case LOST_REVENUE_CARD_TITLE:
+            return lostRevenue;
         default:
             return null;
     }
+}
+
+function isoPeriodToDateRange(period: { from: string; to: string } | null | undefined) {
+    if (!period?.from || !period?.to) return undefined;
+    const [fromYear, fromMonth, fromDay] = period.from.split("-").map(Number);
+    const [toYear, toMonth, toDay] = period.to.split("-").map(Number);
+    if (!fromYear || !fromMonth || !fromDay || !toYear || !toMonth || !toDay) return undefined;
+    return {
+        from: new Date(fromYear, fromMonth - 1, fromDay),
+        to: new Date(toYear, toMonth - 1, toDay),
+    };
+}
+
+function buildLostRevenueLfl(
+    currentValue: number | null,
+    previousValue: number | null,
+    currentPeriod: { from: string; to: string } | null,
+    previousPeriod: { from: string; to: string } | null
+): ExcelHomeMetricsResponse["lfl"][string] {
+    if (
+        currentValue == null ||
+        !Number.isFinite(currentValue) ||
+        previousValue == null ||
+        !Number.isFinite(previousValue)
+    ) {
+        return {
+            available: false,
+            percent: null,
+            currentValue,
+            previousValue,
+            absoluteChange: null,
+            currentPeriod,
+            previousPeriod,
+            reason: "previous_value_zero_or_missing",
+            reasonText: "Недостаточно значений для расчёта динамики потерянной выручки.",
+        };
+    }
+    if (previousValue === 0) {
+        return {
+            available: false,
+            percent: null,
+            currentValue,
+            previousValue,
+            absoluteChange: currentValue - previousValue,
+            currentPeriod,
+            previousPeriod,
+            reason: "previous_value_zero_or_missing",
+            reasonText: "Предыдущее значение равно нулю — процент LFL не рассчитывается.",
+        };
+    }
+    const percent = ((currentValue - previousValue) / previousValue) * 100;
+    return {
+        available: Number.isFinite(percent),
+        percent: Number.isFinite(percent) ? percent : null,
+        currentValue,
+        previousValue,
+        absoluteChange: currentValue - previousValue,
+        currentPeriod,
+        previousPeriod,
+        reason: null,
+        reasonText: null,
+    };
 }
 
 function buildMockCards(selectedFiltersKey: string): MetricCardData[] {
@@ -108,8 +174,9 @@ function buildExcelLoadingCards(): MetricCardData[] {
         const centralValueOnly =
             config.factDisplay.valuePosition === "center" ||
             (config.referenceType === "none" && !config.bars.fact?.enabled);
-        const isOukr = config.title === OUKR_CARD_TITLE;
-        const pendingOrMissing = isOukr ? OUKR_PENDING_DISPLAY : MISSING_DATA_LABEL;
+        const isProgressive =
+            config.title === OUKR_CARD_TITLE || config.title === LOST_REVENUE_CARD_TITLE;
+        const pendingOrMissing = isProgressive ? OUKR_PENDING_DISPLAY : MISSING_DATA_LABEL;
 
         const metrics = [];
         if (config.bars.fact?.enabled || centralValueOnly) {
@@ -155,21 +222,40 @@ function buildExcelCards(
     payload: ExcelHomeMetricsResponse,
     oukrAssignability: number | null = null,
     oukrStatus: AnalyticalDisplayStatus = "pending",
-    oukrCoverage: AnalyticalDisplayCoverage | null = null
+    oukrCoverage: AnalyticalDisplayCoverage | null = null,
+    lostRevenue: number | null = null,
+    lostRevenueStatus: AnalyticalDisplayStatus = "pending",
+    lostRevenueCoverage: AnalyticalDisplayCoverage | null = null,
+    lostRevenueLfl?: ExcelHomeMetricsResponse["lfl"][string]
 ): MetricCardData[] {
     const available = new Set(payload.availableCardTitles);
 
     return cardConfigs.map((config) =>
         buildExcelMetricCardData(config, {
             available: available.has(config.title),
-            factValue: factValueForCard(config.title, payload.totals, oukrAssignability),
+            factValue: factValueForCard(
+                config.title,
+                payload.totals,
+                oukrAssignability,
+                lostRevenue
+            ),
             factStatus:
                 config.title === OUKR_CARD_TITLE
                     ? normalizeAnalyticalDisplayStatus(oukrStatus) ?? "pending"
-                    : undefined,
-            factCoverage: config.title === OUKR_CARD_TITLE ? oukrCoverage : undefined,
+                    : config.title === LOST_REVENUE_CARD_TITLE
+                      ? normalizeAnalyticalDisplayStatus(lostRevenueStatus) ?? "pending"
+                      : undefined,
+            factCoverage:
+                config.title === OUKR_CARD_TITLE
+                    ? oukrCoverage
+                    : config.title === LOST_REVENUE_CARD_TITLE
+                      ? lostRevenueCoverage
+                      : undefined,
             description: payload.descriptions[config.title],
-            lfl: payload.lfl?.[config.title],
+            lfl:
+                config.title === LOST_REVENUE_CARD_TITLE
+                    ? lostRevenueLfl
+                    : payload.lfl?.[config.title],
         })
     );
 }
@@ -217,7 +303,39 @@ export function MetricCardsWrapper() {
                 if (payload.source === "excel") {
                     setCardsData(buildExcelCards(payload, null, "pending"));
 
-                    // Progressive OUKR: mean of individual visit assignability (not ratio of sums).
+                    let currentLostRevenue: number | null = null;
+                    let previousLostRevenue: number | null = null;
+                    let lostRevenueStatus: AnalyticalDisplayStatus = "pending";
+                    let lostRevenueCoverage: AnalyticalDisplayCoverage | null = null;
+                    let oukrAssignability: number | null = null;
+                    let oukrStatus: AnalyticalDisplayStatus = "pending";
+                    let oukrCoverage: AnalyticalDisplayCoverage | null = null;
+                    let previousLostRevenueReady = !payload.previousPeriod;
+
+                    const publishCards = () => {
+                        const lostRevenueLfl = previousLostRevenueReady
+                            ? buildLostRevenueLfl(
+                                  currentLostRevenue,
+                                  previousLostRevenue,
+                                  payload.currentPeriod,
+                                  payload.previousPeriod
+                              )
+                            : undefined;
+                        setCardsData(
+                            buildExcelCards(
+                                payload,
+                                oukrAssignability,
+                                oukrStatus,
+                                oukrCoverage,
+                                currentLostRevenue,
+                                lostRevenueStatus,
+                                lostRevenueCoverage,
+                                lostRevenueLfl
+                            )
+                        );
+                    };
+
+                    // Progressive OUKR + lost revenue: visit-level analytics, shared polling.
                     void pollOukrEnrichment({
                         filters,
                         dateRange,
@@ -229,22 +347,40 @@ export function MetricCardsWrapper() {
                                 chunk.groups[0];
                             if (!group) return;
                             const fields = readOukrFields(group);
-                            if (fields.assignability == null && fields.status === "pending") {
-                                setCardsData(buildExcelCards(payload, null, "pending", fields.coverage));
-                                return;
-                            }
-                            setCardsData(
-                                buildExcelCards(
-                                    payload,
-                                    fields.assignability,
-                                    fields.status,
-                                    fields.coverage
-                                )
-                            );
+                            oukrAssignability = fields.assignability;
+                            oukrStatus = fields.status;
+                            oukrCoverage = fields.coverage;
+                            currentLostRevenue = fields.lostRevenue;
+                            lostRevenueStatus = fields.lostRevenueStatus;
+                            lostRevenueCoverage = fields.lostRevenueCoverage;
+                            publishCards();
                         },
                         shouldCancel: () =>
                             cancelled || requestId !== requestIdRef.current,
                     });
+
+                    const previousRange = isoPeriodToDateRange(payload.previousPeriod);
+                    if (previousRange) {
+                        void pollOukrEnrichment({
+                            filters,
+                            dateRange: previousRange,
+                            groupBy: "none",
+                            grain: "visit",
+                            onChunk: (chunk) => {
+                                if (cancelled || requestId !== requestIdRef.current) return;
+                                if (!chunk.progress.done) return;
+                                const group = chunk.groups.find((item) => item.key === "all") ??
+                                    chunk.groups[0];
+                                previousLostRevenue = group
+                                    ? readOukrFields(group).lostRevenue
+                                    : null;
+                                previousLostRevenueReady = true;
+                                publishCards();
+                            },
+                            shouldCancel: () =>
+                                cancelled || requestId !== requestIdRef.current,
+                        });
+                    }
                 } else {
                     const mockPayload = payload as MockHomeMetricsResponse;
                     setCardsData(

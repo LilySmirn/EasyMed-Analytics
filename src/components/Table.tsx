@@ -14,8 +14,9 @@ const RelaxedCellPaddingContext = React.createContext(false)
 
 /**
  * Column sizes for one analytical table.
- * `width` pins the column. Omit it so the column absorbs leftover table width.
- * `minWidth` is the floor used to size the horizontal scroll area.
+ * `width` and/or `minWidth` set the column floor.
+ * Extra table width is shared in proportion to those floors, so hidden
+ * columns do not dump leftover space into the first text column.
  */
 export type TableColumnSize = {
     width?: number
@@ -42,6 +43,20 @@ function sumTableColumnMinWidth(columns: TableColumnSize[]): number | undefined 
     }
 
     return sum
+}
+
+function tableColumnWidthStyle(
+    columns: TableColumnSize[],
+    column: TableColumnSize
+): React.CSSProperties | undefined {
+    const total = sumTableColumnMinWidth(columns)
+    const floor = columnFloor(column)
+
+    if (total == null || floor == null) {
+        return column.width != null ? { width: column.width } : undefined
+    }
+
+    return { width: `${((floor / total) * 100).toFixed(4)}%` }
 }
 
 function stickyHeadCellStyle(
@@ -164,11 +179,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
                             {columnSizes.map((column, index) => (
                                 <col
                                     key={index}
-                                    style={
-                                        column.width != null
-                                            ? { width: column.width }
-                                            : undefined
-                                    }
+                                    style={tableColumnWidthStyle(columnSizes, column)}
                                 />
                             ))}
                         </colgroup>

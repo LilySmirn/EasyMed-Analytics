@@ -56,6 +56,19 @@ export function invalidateProcessAlgorithm(
     clearProcessCaches(store);
 }
 
+/**
+ * Price-list changes must refresh financial metrics without dropping KR matching.
+ * Compact records keep matchPairs; the next read reprices lost revenue.
+ * Call after replacing an organization catalog via setOrganizationPriceCatalog.
+ */
+export function invalidateOrganizationPriceResults(
+    _organizationKey?: string | null,
+    _store: CacheStore = getDefaultAnalyticsCacheStore()
+) {
+    // Intentionally does not clear process caches: getOrProcessVisit / VisitMkb
+    // compare compact.priceFingerprint with the current organization catalog.
+}
+
 /** Test helper — wipes KR + process caches (not Excel dataset disk cache). */
 export function resetAnalyticsDerivedCachesForTests(
     store: CacheStore = getDefaultAnalyticsCacheStore()

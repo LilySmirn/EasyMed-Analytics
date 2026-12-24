@@ -47,16 +47,21 @@ function formatMetricValueForHint(title: string, value: number | null | undefine
             return formatCount(value);
         case "Ср.чек приема":
         case "Выручка":
+        case "Потерянная выручка":
             return formatMoney(value) ?? MISSING_DATA_LABEL;
         default:
             return String(value);
     }
 }
 
-function lflVariant(percent: number | null | undefined): Metric["variant"] {
+function lflVariant(
+    percent: number | null | undefined,
+    polarity: "normal" | "inverted" = "normal"
+): Metric["variant"] {
     if (percent == null || !Number.isFinite(percent)) return "neutral";
-    if (percent > 0) return "success";
-    if (percent < 0) return "error";
+    const signed = polarity === "inverted" ? -percent : percent;
+    if (signed > 0) return "success";
+    if (signed < 0) return "error";
     return "neutral";
 }
 
@@ -135,7 +140,8 @@ function buildLflAbsoluteCountDisplay(
             return ` (${signed})`;
         }
         case "Ср.чек приема":
-        case "Выручка": {
+        case "Выручка":
+        case "Потерянная выручка": {
             const money = formatMoney(absoluteChange);
             if (!money) return undefined;
             const signed = absoluteChange > 0 && !money.startsWith("-") ? `+${money}` : money;
@@ -204,6 +210,20 @@ export function buildExcelMetricCardData(
         case "Выручка":
             factDisplay = formatMoney(factValue ?? 0) ?? MISSING_DATA_LABEL;
             break;
+        case "Потерянная выручка": {
+            const status = options.factStatus ?? (factValue == null ? "pending" : "ok");
+            const lostDisplay = formatAnalyticalMetricDisplay({
+                value: factValue,
+                status,
+                coverage: options.factCoverage,
+                kind: "money",
+                pendingLabel: "Расчёт потерянной выручки…",
+                subject: "Потерянная выручка",
+            });
+            factDisplay = lostDisplay.text;
+            factHint = lostDisplay.title;
+            break;
+        }
         case "Соблюдение ОУКР": {
             const status = options.factStatus ?? (factValue == null ? "pending" : "ok");
             const oukrDisplay = formatAnalyticalMetricDisplay({
@@ -243,7 +263,10 @@ export function buildExcelMetricCardData(
 
         if (lfl?.available && lfl.percent != null && Number.isFinite(lfl.percent)) {
             const displayPercent = roundLflPercent(lfl.percent);
-            const variant = lflVariant(displayPercent);
+            const variant = lflVariant(
+                displayPercent,
+                config.title === "Потерянная выручка" ? "inverted" : "normal"
+            );
             metrics.push({
                 label: lflLabel,
                 value: displayPercent,

@@ -44,6 +44,10 @@ import "@/lib/analytics/service/visitCountMetric.js";
 import "@/lib/analytics/metrics/definitions/assignments.js";
 import "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 import "@/lib/analytics/metrics/definitions/oukrDeviation.js";
+import "@/lib/analytics/metrics/definitions/lostRevenue.js";
+import { ensureExcelOrganizationPriceCatalogs } from "@/lib/excelDataset/organizationPriceCatalog";
+import { getOrganizationPriceFingerprint } from "@/lib/analytics/finance/organizationPriceCatalog.js";
+import { isExcelDataSource } from "@/lib/dataSource";
 
 export type ProcessAnalyticsChunkInput = AnalyticalQuery & {
     source: AnalyticalVisitSource;
@@ -118,6 +122,9 @@ export async function processAnalyticsChunk(
 
     const fingerprint = await input.source.getFingerprint();
     ensureProcessCacheFingerprint(fingerprint, store);
+    if (isExcelDataSource()) {
+        await ensureExcelOrganizationPriceCatalogs();
+    }
 
     const normalizedFilter = input.context
         ? combineAnalyticalFilter(input.filter ?? {}, input.context)
@@ -296,10 +303,27 @@ async function runChunk(options: {
                     const visit = visitsById.get(visitId);
                     return visit ? buildKrIndependentVisitMkbUnit(visit, mkbCode) : null;
                 }
+                const visit = visitsById.get(visitId);
                 const cached = readCachedProcessedVisitMkb(visitId, mkbCode, {
                     store,
                     datasetFingerprint: fingerprint,
-                });
+                }) as ReturnType<typeof readCachedProcessedVisitMkb> & {
+                    compact?: { priceFingerprint?: string | null };
+                };
+                if (
+                    visit &&
+                    deps.needsFinance &&
+                    cached?.compact?.priceFingerprint != null &&
+                    cached.compact.priceFingerprint !==
+                        getOrganizationPriceFingerprint(visit.organizationKey)
+                ) {
+                    return getOrProcessVisitMkb({
+                        visit,
+                        mkbCode,
+                        datasetFingerprint: fingerprint,
+                        store,
+                    });
+                }
                 return cached?.processed ?? null;
             },
             lookupVisit: (visitId) => {
@@ -307,10 +331,26 @@ async function runChunk(options: {
                     const visit = visitsById.get(visitId);
                     return visit ? buildKrIndependentVisitUnit(visit) : null;
                 }
+                const visit = visitsById.get(visitId);
                 const cached = readCachedProcessedVisit(visitId, {
                     store,
                     datasetFingerprint: fingerprint,
-                });
+                }) as ReturnType<typeof readCachedProcessedVisit> & {
+                    compact?: { priceFingerprint?: string | null };
+                };
+                if (
+                    visit &&
+                    deps.needsFinance &&
+                    cached?.compact?.priceFingerprint != null &&
+                    cached.compact.priceFingerprint !==
+                        getOrganizationPriceFingerprint(visit.organizationKey)
+                ) {
+                    return getOrProcessVisit({
+                        visit,
+                        datasetFingerprint: fingerprint,
+                        store,
+                    });
+                }
                 return cached?.processed ?? null;
             },
         }),
@@ -487,9 +527,15 @@ function processPendingVisitMkb(options: {
         const existing = readCachedProcessedVisitMkb(pair.visit.id, pair.mkbCode, {
             store: options.store,
             datasetFingerprint: options.fingerprint,
-        });
+        }) as ReturnType<typeof readCachedProcessedVisitMkb> & {
+            compact?: { priceFingerprint?: string | null };
+        };
         if (existing && existing.processed.status !== "pending") {
-            continue;
+            const cachedPriceFp = existing.compact?.priceFingerprint;
+            const currentPriceFp = getOrganizationPriceFingerprint(pair.visit.organizationKey);
+            if (cachedPriceFp == null || cachedPriceFp === currentPriceFp) {
+                continue;
+            }
         }
 
         const kr = readCachedKr(pair.mkbCode, options.store);
@@ -530,9 +576,15 @@ function processPendingVisits(options: {
         const existing = readCachedProcessedVisit(visit.id, {
             store: options.store,
             datasetFingerprint: options.fingerprint,
-        });
+        }) as ReturnType<typeof readCachedProcessedVisit> & {
+            compact?: { priceFingerprint?: string | null };
+        };
         if (existing && existing.processed.status !== "pending") {
-            continue;
+            const cachedPriceFp = existing.compact?.priceFingerprint;
+            const currentPriceFp = getOrganizationPriceFingerprint(visit.organizationKey);
+            if (cachedPriceFp == null || cachedPriceFp === currentPriceFp) {
+                continue;
+            }
         }
 
         const codes = (visit.mkbCodes ?? [])

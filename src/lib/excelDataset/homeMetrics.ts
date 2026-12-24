@@ -7,6 +7,7 @@ import {
     type OrganizationKey,
 } from "@/lib/excelDataset/types";
 import { isPeriodFullyInsideCoverage } from "@/utils/calendarDate";
+import { LOST_REVENUE_HINT } from "@/lib/analytics/formulas/lostRevenue.js";
 
 export type HomeMetricsQuery = {
     branch?: string | null;
@@ -55,6 +56,7 @@ export type HomeLflByCard = {
     "Ср.чек приема": HomeLflMetric;
     Выручка: HomeLflMetric;
     "Повторные приёмы": HomeLflMetric;
+    "Потерянная выручка"?: HomeLflMetric;
 };
 
 export type ExcelHomeMetricsResult = {
@@ -79,12 +81,16 @@ export const HOME_AVAILABLE_CARD_TITLES = [
      * by shared analytics chunk (mean of individual visit assignability).
      */
     "Соблюдение ОУКР",
+    /**
+     * Progressive: fact value is filled by the shared analytics chunk
+     * (sum of visit-level lost revenue from known catalog prices).
+     */
+    "Потерянная выручка",
 ] as const;
 
 export const HOME_UNAVAILABLE_CARD_TITLES = [
     "Выполняемость",
     "Ср. назначаемость на прием",
-    "Потерянная выручка",
     "Потенциальная выручка",
 ] as const;
 
@@ -98,7 +104,7 @@ const HOME_DESCRIPTIONS: Record<string, string> = {
         "Средняя назначаемость ОУКР по индивидуальным приёмам целиком (не отношение сумм).",
     Выполняемость: MISSING_DATA_HINT,
     "Ср. назначаемость на прием": MISSING_DATA_HINT,
-    "Потерянная выручка": MISSING_DATA_HINT,
+    "Потерянная выручка": LOST_REVENUE_HINT,
     "Потенциальная выручка": MISSING_DATA_HINT,
 };
 

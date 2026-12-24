@@ -41,6 +41,10 @@ import "@/lib/analytics/service/visitCountMetric.js";
 import "@/lib/analytics/metrics/definitions/assignments.js";
 import "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 import "@/lib/analytics/metrics/definitions/oukrDeviation.js";
+import "@/lib/analytics/metrics/definitions/lostRevenue.js";
+import { ensureExcelOrganizationPriceCatalogs } from "@/lib/excelDataset/organizationPriceCatalog";
+import { getOrganizationPriceFingerprint } from "@/lib/analytics/finance/organizationPriceCatalog.js";
+import { isExcelDataSource } from "@/lib/dataSource";
 
 export type AnalyticsService = {
     getFingerprint(): Promise<string>;
@@ -106,6 +110,9 @@ export function createAnalyticsService(options: {
     async function ensureFingerprint() {
         const fingerprint = await source.getFingerprint();
         ensureProcessCacheFingerprint(fingerprint, store);
+        if (isExcelDataSource()) {
+            await ensureExcelOrganizationPriceCatalogs();
+        }
         return fingerprint;
     }
 
@@ -184,22 +191,58 @@ export function createAnalyticsService(options: {
 
         async aggregateSelection(input) {
             const fingerprint = await ensureFingerprint();
+            const visitsById = new Map(input.visits.map((visit) => [visit.id, visit]));
             return aggregateProcessedSelection({
                 visits: input.visits,
                 metrics: input.metrics,
                 groupBy: input.groupBy,
                 grain: input.grain,
                 restrictMkbCodes: input.restrictMkbCodes,
-                lookupVisitMkb: (visitId: string, mkbCode: string) =>
-                    readCachedProcessedVisitMkb(visitId, mkbCode, {
+                lookupVisitMkb: (visitId: string, mkbCode: string) => {
+                    const visit = visitsById.get(visitId);
+                    const cached = readCachedProcessedVisitMkb(visitId, mkbCode, {
                         store,
                         datasetFingerprint: fingerprint,
-                    })?.processed ?? null,
-                lookupVisit: (visitId: string) =>
-                    readCachedProcessedVisit(visitId, {
+                    }) as ReturnType<typeof readCachedProcessedVisitMkb> & {
+                        compact?: { priceFingerprint?: string | null };
+                    };
+                    if (
+                        visit &&
+                        cached?.compact &&
+                        cached.compact.priceFingerprint !==
+                            getOrganizationPriceFingerprint(visit.organizationKey)
+                    ) {
+                        return getOrProcessVisitMkb({
+                            visit,
+                            mkbCode,
+                            datasetFingerprint: fingerprint,
+                            store,
+                        });
+                    }
+                    return cached?.processed ?? null;
+                },
+                lookupVisit: (visitId: string) => {
+                    const visit = visitsById.get(visitId);
+                    const cached = readCachedProcessedVisit(visitId, {
                         store,
                         datasetFingerprint: fingerprint,
-                    })?.processed ?? null,
+                    }) as ReturnType<typeof readCachedProcessedVisit> & {
+                        compact?: { priceFingerprint?: string | null };
+                    };
+                    if (
+                        visit &&
+                        cached?.compact &&
+                        cached.compact.priceFingerprint !==
+                            getOrganizationPriceFingerprint(visit.organizationKey)
+                    ) {
+                        return getOrProcessVisit({
+                            visit,
+                            datasetFingerprint: fingerprint,
+                            store,
+                        });
+                    }
+                    return cached?.processed ?? null;
+                },
             });
         },
     };

@@ -12,6 +12,7 @@ import type {
 import { unmatchedAssignmentsAcrossSelectedKr } from "@/lib/analytics/formulas/countAssignedBeyondKr.js";
 import type { AnalyticalVisit } from "@/lib/analytics/types";
 import type { ClinicalRecommendationCandidate } from "@/lib/clinicalRecommendations/types";
+import { getOrganizationPriceFingerprint } from "@/lib/analytics/finance/organizationPriceCatalog.js";
 
 /**
  * Compact visit×MKB cache payload.
@@ -37,6 +38,8 @@ export type CompactVisitMkbRecord = {
     oukr: number | null;
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
+    lostRevenueCompleteness?: ProcessedVisitMkb["lostRevenueCompleteness"];
+    priceFingerprint?: string | null;
     availability: ProcessedVisitMkb["availability"];
     error?: string | null;
     matchPairs: Array<{ measureId: string; visitServiceId: string | null }>;
@@ -53,6 +56,8 @@ export type CompactVisitRecord = {
     oukr: number | null;
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
+    lostRevenueCompleteness?: ProcessedVisit["lostRevenueCompleteness"];
+    priceFingerprint?: string | null;
     availability: ProcessedVisit["availability"];
     diagnosisKeys: Array<{
         mkbCode: string;
@@ -79,7 +84,10 @@ export function isCompactVisitRecord(value: unknown): value is CompactVisitRecor
     );
 }
 
-export function toCompactVisitMkb(processed: ProcessedVisitMkb): CompactVisitMkbRecord {
+export function toCompactVisitMkb(
+    processed: ProcessedVisitMkb,
+    organizationKey?: string | null
+): CompactVisitMkbRecord {
     const selected =
         processed.selection?.status === "selected" ? processed.selection.selected : null;
     const selectedCandidate = selected?.candidate ?? null;
@@ -107,6 +115,8 @@ export function toCompactVisitMkb(processed: ProcessedVisitMkb): CompactVisitMkb
         oukr: processed.oukr,
         matchedRequired: processed.matchedRequired,
         appointmentOukrPercent: processed.appointmentOukrPercent,
+        lostRevenueCompleteness: processed.lostRevenueCompleteness ?? null,
+        priceFingerprint: getOrganizationPriceFingerprint(organizationKey),
         availability: processed.availability,
         error: processed.error ?? null,
         matchPairs,
@@ -127,6 +137,8 @@ export function toCompactVisit(processed: ProcessedVisit): CompactVisitRecord {
         oukr: processed.oukr,
         matchedRequired: processed.matchedRequired,
         appointmentOukrPercent: processed.appointmentOukrPercent,
+        lostRevenueCompleteness: processed.lostRevenueCompleteness ?? null,
+        priceFingerprint: getOrganizationPriceFingerprint(processed.source?.organizationKey),
         availability: processed.availability,
         diagnosisKeys: (processed.diagnoses ?? []).map((diagnosis) => ({
             mkbCode: diagnosis.mkbCode,
@@ -157,6 +169,7 @@ export function toAggregateUnitFromCompact(
         oukr: record.oukr,
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
+        lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
         availability: record.availability,
         error: record.error ?? null,
     };
@@ -183,6 +196,7 @@ export function toAggregateVisitFromCompact(record: CompactVisitRecord): Process
         oukr: record.oukr,
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
+        lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
         availability: record.availability,
     };
 }
@@ -363,6 +377,7 @@ export function hydrateVisit(
         oukr: record.oukr,
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
+        lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
         availability: record.availability,
     };
 }
