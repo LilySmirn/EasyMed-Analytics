@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
     Table,
     TableBody,
@@ -13,7 +13,6 @@ import {
 } from "@/components/Table";
 import { MissingDataValue } from "@/components/MissingDataValue";
 import { TableLoadingRow } from "@/components/TableLoadingState";
-import { buildConditionView } from "@/lib/clinicalRecommendations/conditionBlocks.js";
 import type {
     ClinicalTableSectionId,
     MeasureVariant,
@@ -116,17 +115,6 @@ export function AppointmentDetailsTable({
     loadingRecommendations = false,
     loading = false,
 }: Props) {
-    const [openConditionIds, setOpenConditionIds] = useState<Set<string>>(() => new Set());
-
-    const toggleConditions = (rowId: string) => {
-        setOpenConditionIds((current) => {
-            const next = new Set(current);
-            if (next.has(rowId)) next.delete(rowId);
-            else next.add(rowId);
-            return next;
-        });
-    };
-
     const hasClinicalFlags = data.some(
         (item) =>
             item.section != null ||
@@ -155,99 +143,49 @@ export function AppointmentDetailsTable({
                 </TableRow>
 
                 {groupData.map((d) => {
-                    const conditions = buildConditionView(d.variants);
-                    const conditionsOpen = openConditionIds.has(d.id);
                     const priceHint = d.priceAccountedInSection
                         ? PRICE_ACCOUNTED_HINT[d.priceAccountedInSection]
                         : null;
 
                     return (
-                        <React.Fragment key={d.id}>
-                            <TableRow>
-                                <TableCell>
-                                    <div className="min-w-0 break-words">{d.name}</div>
-                                    {conditions.label ? (
-                                        <button
-                                            type="button"
-                                            className="mt-1 inline-flex max-w-full text-left text-[0.92em] font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-400"
-                                            aria-expanded={conditionsOpen}
-                                            aria-controls={`${d.id}-conditions`}
-                                            onClick={() => toggleConditions(d.id)}
-                                        >
-                                            {conditionsOpen ? "▾" : "▸"} {conditions.label}
-                                        </button>
-                                    ) : null}
-                                </TableCell>
-                                <TableCell className="text-center">
-                                    <YesNoOrMissing value={d.assigned} />
-                                </TableCell>
-                                <TableCell className="text-left">
-                                    {d.assigned === true ? (
-                                        "-"
-                                    ) : (
-                                        <MissingDataValue
-                                            value={
-                                                d.assigned == null ? null : d.reasonNotAssigned
-                                            }
-                                        />
-                                    )}
-                                </TableCell>
-                                <TableCell className="text-center">
-                                    {priceHint ? (
-                                        <span
-                                            className="break-words text-gray-500 dark:text-gray-400"
-                                            title={`Стоимость ${priceHint}`}
-                                        >
-                                            {priceHint}
-                                        </span>
-                                    ) : (
-                                        <MissingDataValue value={d.price} />
-                                    )}
-                                </TableCell>
-                                <TableCell className="text-center">
-                                    {d.assigned === false ? (
-                                        "-"
-                                    ) : (
-                                        <YesNoOrMissing value={d.completed} />
-                                    )}
-                                </TableCell>
-                            </TableRow>
-                            {conditions.label && conditionsOpen ? (
-                                <TableRow>
-                                    <TableCell
-                                        id={`${d.id}-conditions`}
-                                        colSpan={5}
-                                        className="bg-gray-50 py-2 dark:bg-gray-900"
+                        <TableRow key={d.id}>
+                            <TableCell>
+                                <div className="min-w-0 break-words">{d.name}</div>
+                            </TableCell>
+                            <TableCell className="text-center">
+                                <YesNoOrMissing value={d.assigned} />
+                            </TableCell>
+                            <TableCell className="text-left">
+                                {d.assigned === true ? (
+                                    "-"
+                                ) : (
+                                    <MissingDataValue
+                                        value={
+                                            d.assigned == null ? null : d.reasonNotAssigned
+                                        }
+                                    />
+                                )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                                {priceHint ? (
+                                    <span
+                                        className="break-words text-gray-500 dark:text-gray-400"
+                                        title={`Стоимость ${priceHint}`}
                                     >
-                                        <div className="min-w-0 space-y-3 break-words">
-                                            {conditions.blocks.map((block, index) => (
-                                                <div
-                                                    key={`${d.id}-condition-${index}`}
-                                                    className="min-w-0 space-y-1"
-                                                >
-                                                    {conditions.blocks.length > 1 ? (
-                                                        <div className="font-medium text-gray-600 dark:text-gray-300">
-                                                            Вариант {index + 1}
-                                                        </div>
-                                                    ) : null}
-                                                    {block.lines.map((line) => (
-                                                        <p
-                                                            key={line.label}
-                                                            className="min-w-0 break-words"
-                                                        >
-                                                            <span className="text-gray-500 dark:text-gray-400">
-                                                                {line.label}:{" "}
-                                                            </span>
-                                                            {line.text}
-                                                        </p>
-                                                    ))}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ) : null}
-                        </React.Fragment>
+                                        {priceHint}
+                                    </span>
+                                ) : (
+                                    <MissingDataValue value={d.price} />
+                                )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                                {d.assigned === false ? (
+                                    "-"
+                                ) : (
+                                    <YesNoOrMissing value={d.completed} />
+                                )}
+                            </TableCell>
+                        </TableRow>
                     );
                 })}
             </>
