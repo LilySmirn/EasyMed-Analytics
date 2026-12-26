@@ -45,6 +45,14 @@ function mergeOukrMetrics(rows: Nosology[], groups: AnalyticalGroupRow[]): Nosol
             oukrCoverage: fields.coverage,
             assignedOUKRAvg: fields.assignability,
             overKR: fields.assignedBeyondKr,
+            revenue: fields.actualRevenue,
+            potentialRevenue: fields.potentialRevenue,
+            revenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.actualRevenueStatus) ?? "pending",
+            potentialRevenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.potentialRevenueStatus) ?? "pending",
+            revenueCoverage: fields.actualRevenueCoverage,
+            potentialRevenueCoverage: fields.potentialRevenueCoverage,
         };
     });
 }
@@ -59,6 +67,11 @@ function finalizeUnresolvedOukr(rows: Nosology[]): Nosology[] {
             oukrCoverage: row.oukrCoverage ?? null,
             assignedOUKRAvg: null,
             overKR: null,
+            revenue: null,
+            potentialRevenue: null,
+            revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
+            potentialRevenueStatus:
+                row.potentialRevenueStatus === "pending" ? "error" : row.potentialRevenueStatus,
         };
     });
 }

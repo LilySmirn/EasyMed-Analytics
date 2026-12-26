@@ -30,6 +30,16 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
         if (!group) return row;
         const fields = readOukrFields(group);
         const status = normalizeAnalyticalDisplayStatus(fields.status);
+        const revenuePatch = {
+            revenue: fields.actualRevenue,
+            potentialRevenue: fields.potentialRevenue,
+            revenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.actualRevenueStatus) ?? "pending",
+            potentialRevenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.potentialRevenueStatus) ?? "pending",
+            revenueCoverage: fields.actualRevenueCoverage,
+            potentialRevenueCoverage: fields.potentialRevenueCoverage,
+        };
         if (
             status === "pending" &&
             fields.oukr == null &&
@@ -38,12 +48,14 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
         ) {
             return {
                 ...row,
+                ...revenuePatch,
                 oukrStatus: "pending",
                 oukrCoverage: fields.coverage,
             };
         }
         return {
             ...row,
+            ...revenuePatch,
             requiredKR: fields.oukr,
             assignedOUKRAvg: fields.assignability,
             overKR: fields.assignedBeyondKr,
@@ -61,6 +73,11 @@ function finalizeUnresolvedDoctorOukr(rows: Doctor[]): Doctor[] {
             requiredKR: null,
             assignedOUKRAvg: null,
             overKR: null,
+            revenue: null,
+            potentialRevenue: null,
+            revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
+            potentialRevenueStatus:
+                row.potentialRevenueStatus === "pending" ? "error" : row.potentialRevenueStatus,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

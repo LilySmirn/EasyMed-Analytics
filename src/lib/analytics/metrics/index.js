@@ -29,6 +29,8 @@ export {
     registerOukrDeviationMetric,
 } from "./definitions/oukrDeviation.js";
 export {
+    METRIC_ACTUAL_REVENUE,
     METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
     registerLostRevenueMetric,
 } from "./definitions/lostRevenue.js";

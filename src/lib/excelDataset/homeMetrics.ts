@@ -1,6 +1,5 @@
 import { selectAnalyticalVisits } from "@/lib/analytics/filters";
 import { getDataPeriodFromDataset, getExcelDataset } from "@/lib/excelDataset/cache";
-import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     MISSING_DATA_HINT,
     type ExcelVisit,
@@ -74,6 +73,10 @@ export type ExcelHomeMetricsResult = {
 export const HOME_AVAILABLE_CARD_TITLES = [
     "Приёмы",
     "Ср.чек приема",
+    /**
+     * Progressive: fact value is filled by the shared analytics chunk
+     * (sum of visit-level actual KR revenue from known catalog prices).
+     */
     "Выручка",
     "Повторные приёмы",
     /**
@@ -86,26 +89,31 @@ export const HOME_AVAILABLE_CARD_TITLES = [
      * (sum of visit-level lost revenue from known catalog prices).
      */
     "Потерянная выручка",
+    /**
+     * Progressive: fact value is filled by the shared analytics chunk
+     * (sum of visit-level potential KR revenue from known catalog prices).
+     */
+    "Потенциальная выручка",
 ] as const;
 
 export const HOME_UNAVAILABLE_CARD_TITLES = [
     "Выполняемость",
     "Ср. назначаемость на прием",
-    "Потенциальная выручка",
 ] as const;
 
 const HOME_DESCRIPTIONS: Record<string, string> = {
     Приёмы: "Количество проведённых приёмов за выбранный период.",
     "Ср.чек приема": "Средний чек приёма за выбранный период.",
     Выручка:
-        "Суммарная стоимость посещений из выгрузки (visit.totalPrice), а не подтверждённые платежи.",
+        "Стоимость назначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены",
     "Повторные приёмы": "Количество повторных приёмов за выбранный период.",
     "Соблюдение ОУКР":
         "Средняя назначаемость ОУКР по индивидуальным приёмам целиком (не отношение сумм).",
     Выполняемость: MISSING_DATA_HINT,
     "Ср. назначаемость на прием": MISSING_DATA_HINT,
     "Потерянная выручка": LOST_REVENUE_HINT,
-    "Потенциальная выручка": MISSING_DATA_HINT,
+    "Потенциальная выручка":
+        "Стоимость всех обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены",
 };
 
 function isRepeatedVisit(type: string): boolean {

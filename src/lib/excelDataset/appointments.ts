@@ -29,6 +29,9 @@ export type ExcelAppointmentListItem = {
     completionPercent: number | null;
     deviationPercent: number | null;
     revenue: string | null;
+    revenueValue?: number | null;
+    revenueStatus?: "pending";
+    revenueCoverage?: null;
     lostRevenue: string | null;
     visitType: string;
     easyMed: null;
@@ -143,7 +146,10 @@ function mapVisitToAppointment(
         assignmentPercent: null,
         completionPercent: null,
         deviationPercent: null,
-        revenue: formatMoney(visit.totalPrice),
+        revenue: null,
+        revenueValue: null,
+        revenueStatus: "pending",
+        revenueCoverage: null,
         lostRevenue: null,
         visitType: visit.type,
         easyMed: null,

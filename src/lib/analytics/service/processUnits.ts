@@ -8,7 +8,11 @@ import {
 } from "@/lib/analytics/metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "@/lib/analytics/metrics/definitions/oukrDeviation.js";
-import { METRIC_LOST_REVENUE } from "@/lib/analytics/metrics/definitions/lostRevenue.js";
+import {
+    METRIC_ACTUAL_REVENUE,
+    METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
+} from "@/lib/analytics/metrics/definitions/lostRevenue.js";
 import {
     computeAssignedBeyondKr,
     unmatchedAssignmentsAcrossSelectedKr,
@@ -456,6 +460,8 @@ function buildVisitFromCompactDiagnoses(
             ? computeOukrDeviation(stats.oukr, stats.matchedRequired)
             : null,
         [METRIC_LOST_REVENUE]: null,
+        [METRIC_POTENTIAL_REVENUE]: null,
+        [METRIC_ACTUAL_REVENUE]: null,
     };
 
     // Diagnoses left empty here — compact visit cache stores diagnosisKeys only.
@@ -487,6 +493,8 @@ function buildVisitFromCompactDiagnoses(
             matchedRequired: item.matchedRequired,
             appointmentOukrPercent: item.appointmentOukrPercent,
             lostRevenueCompleteness: item.lostRevenueCompleteness ?? null,
+            potentialRevenueCompleteness: item.potentialRevenueCompleteness ?? null,
+            actualRevenueCompleteness: item.actualRevenueCompleteness ?? null,
             availability: item.availability,
             error: item.error ?? null,
         })),
@@ -499,6 +507,8 @@ function buildVisitFromCompactDiagnoses(
         matchedRequired: metrics[METRIC_MATCHED_REQUIRED],
         appointmentOukrPercent: metrics[METRIC_OUKR_ASSIGNABILITY],
         lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        potentialRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        actualRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: [
             { kind: "visit" as const, status: "ready" as const },
             {

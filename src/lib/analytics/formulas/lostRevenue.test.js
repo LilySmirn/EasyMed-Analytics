@@ -3,13 +3,16 @@ import test from "node:test";
 import { processVisit } from "../process/processVisit.js";
 import { processVisitMkb } from "../process/processVisitMkb.js";
 import {
+    METRIC_ACTUAL_REVENUE,
     METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
     registerLostRevenueMetric,
 } from "../metrics/definitions/lostRevenue.js";
 import { METRIC_OUKR } from "../metrics/definitions/oukr.js";
 import {
     aggregateLostRevenueCompleteness,
     aggregateLostRevenueValues,
+    computeKrRevenueFromMeasures,
     computeLostRevenueFromMeasures,
     computeLostRevenueIndividual,
 } from "./lostRevenue.js";
@@ -641,6 +644,171 @@ test("central aggregation uses lostRevenue completeness at visit and visit-mkb l
         }
     );
     assert.equal(completeOnly[0].metrics[METRIC_LOST_REVENUE], 0);
+});
+
+function knownSumOrZero(completeness) {
+    return completeness?.knownSum ?? 0;
+}
+
+function assertKnownRevenueIdentity(unit) {
+    assert.equal(
+        knownSumOrZero(unit.potentialRevenueCompleteness),
+        knownSumOrZero(unit.actualRevenueCompleteness) +
+            knownSumOrZero(unit.lostRevenueCompleteness)
+    );
+    const potential = unit.metrics[METRIC_POTENTIAL_REVENUE];
+    const actual = unit.metrics[METRIC_ACTUAL_REVENUE];
+    const lost = unit.metrics[METRIC_LOST_REVENUE];
+    if (
+        typeof potential === "number" &&
+        typeof actual === "number" &&
+        typeof lost === "number"
+    ) {
+        assert.equal(potential, actual + lost);
+    }
+}
+
+test("potential and actual revenue split required measures by assignment", () => {
+    const mixed = computeKrRevenueFromMeasures(
+        [
+            {
+                section: "required-diagnostics",
+                matchedVisitServiceId: "s1",
+                title: "Лицевая дуга",
+                sCode: "A01",
+            },
+            {
+                section: "required-diagnostics",
+                matchedVisitServiceId: null,
+                title: "Тонометрия",
+                sCode: "A02",
+            },
+            {
+                section: "other",
+                matchedVisitServiceId: null,
+                title: "Лечение",
+                sCode: "A01",
+            },
+        ],
+        "organization1"
+    );
+    assert.equal(mixed.potentialRevenue.value, 2100);
+    assert.equal(mixed.actualRevenue.value, 1300);
+    assert.equal(mixed.lostRevenue.value, 800);
+    assert.equal(
+        mixed.potentialRevenue.completeness.knownSum,
+        mixed.actualRevenue.completeness.knownSum + mixed.lostRevenue.completeness.knownSum
+    );
+
+    const assignedOnly = computeKrRevenueFromMeasures(
+        [
+            {
+                section: "required-diagnostics",
+                matchedVisitServiceId: "s1",
+                title: "Лицевая дуга",
+                sCode: "A01",
+            },
+        ],
+        "organization1"
+    );
+    assert.equal(assignedOnly.lostRevenue.value, 0);
+    assert.equal(assignedOnly.actualRevenue.value, 1300);
+    assert.equal(assignedOnly.potentialRevenue.value, 1300);
+});
+
+test("KR revenue uses catalog prices and ignores visit-line discounts", () => {
+    const processed = processVisitMkb({
+        visitId: "org1:price",
+        mkbCode: "K07",
+        visitType: "primary",
+        visitServices: [visitService("s1", "A01", { name: "Лицевая дуга", price: "1" })],
+        krStatus: "ok",
+        organizationKey: "organization1",
+        candidates: [
+            candidate("cr", "K07", [
+                measure("m1", "Лицевая дуга", "A01"),
+                measure("m2", "Тонометрия", "A02"),
+            ]),
+        ],
+    });
+    assert.equal(processed.metrics[METRIC_ACTUAL_REVENUE], 1300);
+    assert.equal(processed.metrics[METRIC_LOST_REVENUE], 800);
+    assert.equal(processed.metrics[METRIC_POTENTIAL_REVENUE], 2100);
+    assertKnownRevenueIdentity(processed);
+});
+
+test("unknown assigned price does not break lost revenue or known-sum identity", () => {
+    const processed = processVisitMkb({
+        visitId: "org1:unknown-assigned",
+        mkbCode: "K07",
+        visitType: "primary",
+        visitServices: [visitService("s1", "B01", { name: "Повторный приём", price: "9999" })],
+        krStatus: "ok",
+        organizationKey: "organization1",
+        candidates: [
+            candidate("cr", "K07", [
+                measure("m1", "Повторный приём", "B01"),
+                measure("m2", "Лицевая дуга", "A01"),
+            ]),
+        ],
+    });
+    assert.equal(processed.metrics[METRIC_LOST_REVENUE], 1300);
+    assert.equal(processed.metrics[METRIC_ACTUAL_REVENUE], null);
+    assert.equal(processed.metrics[METRIC_POTENTIAL_REVENUE], 1300);
+    assert.equal(processed.actualRevenueCompleteness.complete, false);
+    assert.equal(processed.lostRevenueCompleteness.complete, true);
+    assert.equal(processed.potentialRevenueCompleteness.complete, false);
+    assertKnownRevenueIdentity(processed);
+});
+
+test("visit-level KR revenue keeps lostRevenue and known-sum identity after dedupe", () => {
+    const processed = processVisit({
+        visit: visit({
+            mkbCodes: ["A", "B"],
+            services: [visitService("s1", "A01", { name: "Лицевая дуга", price: "1" })],
+        }),
+        krByMkb: {
+            A: {
+                status: "ok",
+                candidates: [candidate("cr-a", "A", [measure("a1", "Лицевая дуга", "A01")])],
+            },
+            B: {
+                status: "ok",
+                candidates: [
+                    candidate("cr-b", "B", [
+                        measure("b1", "Лицевая дуга", "A01"),
+                        measure("b2", "Тонометрия", "A02"),
+                    ]),
+                ],
+            },
+        },
+    });
+    assert.equal(processed.metrics[METRIC_LOST_REVENUE], 800);
+    assert.equal(processed.metrics[METRIC_ACTUAL_REVENUE], 1300);
+    assert.equal(processed.metrics[METRIC_POTENTIAL_REVENUE], 2100);
+    assert.notEqual(
+        processed.metrics[METRIC_POTENTIAL_REVENUE],
+        processed.diagnoses.reduce(
+            (sum, item) => sum + (item.metrics[METRIC_POTENTIAL_REVENUE] ?? 0),
+            0
+        )
+    );
+    assertKnownRevenueIdentity(processed);
+});
+
+test("missing KR yields null potential and actual revenue", () => {
+    const processed = processVisitMkb({
+        visitId: "org1:missing-revenue",
+        mkbCode: "K00.0",
+        visitType: "primary",
+        visitServices: [],
+        krStatus: "empty",
+        organizationKey: "organization1",
+        candidates: [],
+    });
+    assert.equal(processed.metrics[METRIC_POTENTIAL_REVENUE], null);
+    assert.equal(processed.metrics[METRIC_ACTUAL_REVENUE], null);
+    assert.equal(processed.metrics[METRIC_LOST_REVENUE], null);
 });
 
 test("computeLostRevenueIndividual reads compact stored metric", () => {

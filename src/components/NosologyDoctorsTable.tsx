@@ -44,6 +44,9 @@ export interface NosologyDoctor {
     completionPercent: number | null;
     deviationPercent: number | null;
     revenue: string | null;
+    revenueValue?: number | null;
+    revenueStatus?: NosologyDoctorOukrStatus | null;
+    revenueCoverage?: AnalyticalDisplayCoverage | null;
     lostRevenue: string | null;
     lostRevenueValue?: number | null;
     avgAssign: number | null;
@@ -241,7 +244,20 @@ export function NosologyDoctorsTable({
                                                 key={col.key}
                                                 className={tableColumnAlignClass(col.align)}
                                             >
-                                                <MissingDataValue value={doctor.revenue} />
+                                                {doctor.oukrStatus || doctor.revenueStatus ? (
+                                                    <AnalyticalMetricValue
+                                                        value={doctor.revenueValue}
+                                                        status={doctor.revenueStatus ?? doctor.oukrStatus}
+                                                        coverage={
+                                                            doctor.revenueCoverage ?? doctor.oukrCoverage
+                                                        }
+                                                        kind="money"
+                                                        pendingLabel="Расчёт выручки…"
+                                                        subject="Выручка"
+                                                    />
+                                                ) : (
+                                                    <MissingDataValue value={doctor.revenue} />
+                                                )}
                                             </TableCell>
                                         );
                                     }

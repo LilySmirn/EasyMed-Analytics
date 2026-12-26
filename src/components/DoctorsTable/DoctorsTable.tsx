@@ -50,12 +50,17 @@ export interface Doctor {
     servicesPerVisit: number | null;
     noServices: number | string | null;
     avgBill: string | null;
-    revenue: string | null;
+    revenue: string | number | null;
+    /** Per-metric completeness for connected KR revenue cells. */
+    revenueStatus?: DoctorOukrStatus | null;
+    revenueCoverage?: AnalyticalDisplayCoverage | null;
     repeatAppointments: number;
     assignedOUKRAvg: number | null;
     servicesCompletedPercent: number | null;
     overKR: number | null;
-    potentialRevenue: string | null;
+    potentialRevenue: string | number | null;
+    potentialRevenueStatus?: DoctorOukrStatus | null;
+    potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostOUKRRevenue: string | null;
     lostOUKRPercent: number | null;
 }
@@ -119,6 +124,38 @@ export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
                     subject="Назначено сверх КР"
                 />
             );
+        }
+
+        if (col.key === "revenue" || col.key === "potentialRevenue") {
+            const status =
+                col.key === "revenue" ? row.revenueStatus : row.potentialRevenueStatus;
+            if (status || row.oukrStatus) {
+                return (
+                    <AnalyticalMetricValue
+                        value={
+                            typeof (col.key === "revenue" ? row.revenue : row.potentialRevenue) ===
+                            "number"
+                                ? ((col.key === "revenue"
+                                      ? row.revenue
+                                      : row.potentialRevenue) as number)
+                                : null
+                        }
+                        status={status ?? row.oukrStatus}
+                        coverage={
+                            col.key === "revenue"
+                                ? row.revenueCoverage ?? row.oukrCoverage
+                                : row.potentialRevenueCoverage ?? row.oukrCoverage
+                        }
+                        kind="money"
+                        pendingLabel={
+                            col.key === "revenue"
+                                ? "Расчёт выручки…"
+                                : "Расчёт потенциальной выручки…"
+                        }
+                        subject={col.key === "revenue" ? "Выручка" : "Потенциальная выручка"}
+                    />
+                );
+            }
         }
 
         const value = row[col.key];

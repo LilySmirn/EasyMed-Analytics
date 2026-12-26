@@ -51,6 +51,9 @@ export interface Appointment {
     completionPercent: number | null;
     deviationPercent: number | null;
     revenue: string | null;
+    revenueValue?: number | null;
+    revenueStatus?: AppointmentOukrStatus | null;
+    revenueCoverage?: AnalyticalDisplayCoverage | null;
     lostRevenue: string | null;
     lostRevenueValue?: number | null;
     employeePosition?: string | null;
@@ -343,7 +346,19 @@ export function AppointmentsTable({
                                         if (col.key === "revenue") {
                                             return (
                                                 <TableCell key={col.key} className="text-center">
-                                                    <MissingDataValue value={a.revenue} />
+                                                    {a.oukrStatus || a.revenueStatus ? (
+                                                        <AnalyticalMetricValue
+                                                            value={a.revenueValue}
+                                                            status={a.revenueStatus ?? a.oukrStatus}
+                                                            coverage={a.revenueCoverage ?? a.oukrCoverage}
+                                                            kind="money"
+                                                            pendingLabel="Расчёт выручки…"
+                                                            subject="Выручка"
+                                                            className="text-center"
+                                                        />
+                                                    ) : (
+                                                        <MissingDataValue value={a.revenue} />
+                                                    )}
                                                 </TableCell>
                                             );
                                         }

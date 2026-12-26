@@ -7,7 +7,11 @@ import {
 } from "@/lib/analytics/metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "@/lib/analytics/metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "@/lib/analytics/metrics/definitions/oukrDeviation.js";
-import { METRIC_LOST_REVENUE } from "@/lib/analytics/metrics/definitions/lostRevenue.js";
+import {
+    METRIC_ACTUAL_REVENUE,
+    METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
+} from "@/lib/analytics/metrics/definitions/lostRevenue.js";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import type { FiltersState } from "@/context/FiltersContext";
 import type { DateRange } from "react-day-picker";
@@ -21,6 +25,12 @@ export type OukrMetricFields = {
     lostRevenue: number | null;
     lostRevenueStatus: AnalyticalGroupRow["status"];
     lostRevenueCoverage: AnalyticalGroupRow["coverage"];
+    potentialRevenue: number | null;
+    potentialRevenueStatus: AnalyticalGroupRow["status"];
+    potentialRevenueCoverage: AnalyticalGroupRow["coverage"];
+    actualRevenue: number | null;
+    actualRevenueStatus: AnalyticalGroupRow["status"];
+    actualRevenueCoverage: AnalyticalGroupRow["coverage"];
     status: AnalyticalGroupRow["status"];
     coverage: AnalyticalGroupRow["coverage"];
 };
@@ -35,6 +45,14 @@ export function readOukrFields(group: AnalyticalGroupRow): OukrMetricFields {
         lostRevenue: toFiniteOrNull(group.metrics[METRIC_LOST_REVENUE]),
         lostRevenueStatus: group.metricStatuses?.[METRIC_LOST_REVENUE] ?? group.status,
         lostRevenueCoverage: group.metricCoverage?.[METRIC_LOST_REVENUE] ?? group.coverage,
+        potentialRevenue: toFiniteOrNull(group.metrics[METRIC_POTENTIAL_REVENUE]),
+        potentialRevenueStatus:
+            group.metricStatuses?.[METRIC_POTENTIAL_REVENUE] ?? group.status,
+        potentialRevenueCoverage:
+            group.metricCoverage?.[METRIC_POTENTIAL_REVENUE] ?? group.coverage,
+        actualRevenue: toFiniteOrNull(group.metrics[METRIC_ACTUAL_REVENUE]),
+        actualRevenueStatus: group.metricStatuses?.[METRIC_ACTUAL_REVENUE] ?? group.status,
+        actualRevenueCoverage: group.metricCoverage?.[METRIC_ACTUAL_REVENUE] ?? group.coverage,
         status: group.status,
         coverage: group.coverage,
     };
@@ -103,7 +121,7 @@ export async function pollOukrEnrichment(
                 extraParams: {
                     groupBy: options.groupBy,
                     ...(options.grain ? { grain: options.grain } : {}),
-                    metrics: `${METRIC_OUKR},${METRIC_MATCHED_REQUIRED},${METRIC_OUKR_ASSIGNABILITY},${METRIC_ASSIGNED_BEYOND_KR},${METRIC_OUKR_DEVIATION},${METRIC_LOST_REVENUE}`,
+                    metrics: `${METRIC_OUKR},${METRIC_MATCHED_REQUIRED},${METRIC_OUKR_ASSIGNABILITY},${METRIC_ASSIGNED_BEYOND_KR},${METRIC_OUKR_DEVIATION},${METRIC_LOST_REVENUE},${METRIC_POTENTIAL_REVENUE},${METRIC_ACTUAL_REVENUE}`,
                     ...(priority ? { priority } : {}),
                     ...(visitIds.length > 0 ? { priorityVisits: visitIds.join(",") } : {}),
                     ...(responseKeys.length > 0 ? { responseKeys: responseKeys.join(",") } : {}),

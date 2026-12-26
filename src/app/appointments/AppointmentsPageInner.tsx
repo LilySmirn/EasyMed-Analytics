@@ -40,20 +40,28 @@ function mergeAppointmentOukr(
         if (!group) return row;
         const fields = readOukrFields(group);
         const status = normalizeAnalyticalDisplayStatus(fields.status);
+        const revenuePatch = {
+            revenue: null,
+            revenueValue: fields.actualRevenue,
+            revenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.actualRevenueStatus) ?? "pending",
+            revenueCoverage: fields.actualRevenueCoverage,
+            lostRevenueValue: fields.lostRevenue,
+        };
         if (status === "pending" && fields.oukr == null && fields.assignability == null) {
             return {
                 ...row,
+                ...revenuePatch,
                 oukrStatus: "pending",
                 oukrCoverage: fields.coverage,
-                lostRevenueValue: fields.lostRevenue,
             };
         }
         return {
             ...row,
+            ...revenuePatch,
             requiredServices: fields.oukr,
             assignedRequired: fields.matchedRequired,
             assignmentPercent: fields.assignability,
-            lostRevenueValue: fields.lostRevenue,
             oukrStatus: status ?? "pending",
             oukrCoverage: fields.coverage,
         };
@@ -69,6 +77,9 @@ function finalizeUnresolvedAppointmentOukr(rows: Appointment[]): Appointment[] {
             assignedRequired: null,
             assignmentPercent: null,
             lostRevenueValue: null,
+            revenue: null,
+            revenueValue: null,
+            revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

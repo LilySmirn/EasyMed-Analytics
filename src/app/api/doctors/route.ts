@@ -34,7 +34,11 @@ function mapExcelEmployeeToDoctor(employee: ExcelEmployeeListItem): Doctor {
         overKR: null,
         avgBill: null,
         revenue: null,
+        revenueStatus: "pending",
+        revenueCoverage: null,
         potentialRevenue: null,
+        potentialRevenueStatus: "pending",
+        potentialRevenueCoverage: null,
         lostOUKRRevenue: null,
         lostOUKRPercent: null,
     };

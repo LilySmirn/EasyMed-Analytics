@@ -30,8 +30,12 @@ function mapExcelSpecialty(item: ExcelSpecialtyListItem): Specialty {
         totalServices: null,
         overKR: null,
         revenue: null,
+        revenueStatus: "pending",
+        revenueCoverage: null,
         avgBill: null,
         potentialRevenue: null,
+        potentialRevenueStatus: "pending",
+        potentialRevenueCoverage: null,
         lostOUKRRevenue: null,
         lostOUKRPercent: null,
     };

@@ -24,6 +24,9 @@ function mapExcelNosologyDoctor(item: ExcelNosologyDoctorListItem): NosologyDoct
         completionPercent: null,
         deviationPercent: null,
         revenue: null,
+        revenueValue: null,
+        revenueStatus: "pending",
+        revenueCoverage: null,
         lostRevenue: null,
         avgAssign: null,
     };

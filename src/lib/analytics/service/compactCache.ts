@@ -39,6 +39,8 @@ export type CompactVisitMkbRecord = {
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
     lostRevenueCompleteness?: ProcessedVisitMkb["lostRevenueCompleteness"];
+    potentialRevenueCompleteness?: ProcessedVisitMkb["potentialRevenueCompleteness"];
+    actualRevenueCompleteness?: ProcessedVisitMkb["actualRevenueCompleteness"];
     priceFingerprint?: string | null;
     availability: ProcessedVisitMkb["availability"];
     error?: string | null;
@@ -57,6 +59,8 @@ export type CompactVisitRecord = {
     matchedRequired: number | null;
     appointmentOukrPercent: number | null;
     lostRevenueCompleteness?: ProcessedVisit["lostRevenueCompleteness"];
+    potentialRevenueCompleteness?: ProcessedVisit["potentialRevenueCompleteness"];
+    actualRevenueCompleteness?: ProcessedVisit["actualRevenueCompleteness"];
     priceFingerprint?: string | null;
     availability: ProcessedVisit["availability"];
     diagnosisKeys: Array<{
@@ -116,6 +120,8 @@ export function toCompactVisitMkb(
         matchedRequired: processed.matchedRequired,
         appointmentOukrPercent: processed.appointmentOukrPercent,
         lostRevenueCompleteness: processed.lostRevenueCompleteness ?? null,
+        potentialRevenueCompleteness: processed.potentialRevenueCompleteness ?? null,
+        actualRevenueCompleteness: processed.actualRevenueCompleteness ?? null,
         priceFingerprint: getOrganizationPriceFingerprint(organizationKey),
         availability: processed.availability,
         error: processed.error ?? null,
@@ -138,6 +144,8 @@ export function toCompactVisit(processed: ProcessedVisit): CompactVisitRecord {
         matchedRequired: processed.matchedRequired,
         appointmentOukrPercent: processed.appointmentOukrPercent,
         lostRevenueCompleteness: processed.lostRevenueCompleteness ?? null,
+        potentialRevenueCompleteness: processed.potentialRevenueCompleteness ?? null,
+        actualRevenueCompleteness: processed.actualRevenueCompleteness ?? null,
         priceFingerprint: getOrganizationPriceFingerprint(processed.source?.organizationKey),
         availability: processed.availability,
         diagnosisKeys: (processed.diagnoses ?? []).map((diagnosis) => ({
@@ -170,6 +178,8 @@ export function toAggregateUnitFromCompact(
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
         lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
+        potentialRevenueCompleteness: record.potentialRevenueCompleteness ?? null,
+        actualRevenueCompleteness: record.actualRevenueCompleteness ?? null,
         availability: record.availability,
         error: record.error ?? null,
     };
@@ -197,6 +207,8 @@ export function toAggregateVisitFromCompact(record: CompactVisitRecord): Process
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
         lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
+        potentialRevenueCompleteness: record.potentialRevenueCompleteness ?? null,
+        actualRevenueCompleteness: record.actualRevenueCompleteness ?? null,
         availability: record.availability,
     };
 }
@@ -378,6 +390,8 @@ export function hydrateVisit(
         matchedRequired: record.matchedRequired,
         appointmentOukrPercent: record.appointmentOukrPercent,
         lostRevenueCompleteness: record.lostRevenueCompleteness ?? null,
+        potentialRevenueCompleteness: record.potentialRevenueCompleteness ?? null,
+        actualRevenueCompleteness: record.actualRevenueCompleteness ?? null,
         availability: record.availability,
     };
 }

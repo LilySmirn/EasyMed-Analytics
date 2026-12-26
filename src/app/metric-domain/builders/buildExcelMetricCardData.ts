@@ -48,6 +48,7 @@ function formatMetricValueForHint(title: string, value: number | null | undefine
         case "Ср.чек приема":
         case "Выручка":
         case "Потерянная выручка":
+        case "Потенциальная выручка":
             return formatMoney(value) ?? MISSING_DATA_LABEL;
         default:
             return String(value);
@@ -141,7 +142,8 @@ function buildLflAbsoluteCountDisplay(
         }
         case "Ср.чек приема":
         case "Выручка":
-        case "Потерянная выручка": {
+        case "Потерянная выручка":
+        case "Потенциальная выручка": {
             const money = formatMoney(absoluteChange);
             if (!money) return undefined;
             const signed = absoluteChange > 0 && !money.startsWith("-") ? `+${money}` : money;
@@ -208,20 +210,19 @@ export function buildExcelMetricCardData(
             factDisplay = formatAverageCheck(factValue ?? null);
             break;
         case "Выручка":
-            factDisplay = formatMoney(factValue ?? 0) ?? MISSING_DATA_LABEL;
-            break;
-        case "Потерянная выручка": {
+        case "Потерянная выручка":
+        case "Потенциальная выручка": {
             const status = options.factStatus ?? (factValue == null ? "pending" : "ok");
-            const lostDisplay = formatAnalyticalMetricDisplay({
+            const moneyDisplay = formatAnalyticalMetricDisplay({
                 value: factValue,
                 status,
                 coverage: options.factCoverage,
                 kind: "money",
-                pendingLabel: "Расчёт потерянной выручки…",
-                subject: "Потерянная выручка",
+                pendingLabel: `Расчёт: ${config.title}…`,
+                subject: config.title,
             });
-            factDisplay = lostDisplay.text;
-            factHint = lostDisplay.title;
+            factDisplay = moneyDisplay.text;
+            factHint = moneyDisplay.title;
             break;
         }
         case "Соблюдение ОУКР": {

@@ -8,7 +8,11 @@ import {
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
-import { METRIC_LOST_REVENUE } from "../metrics/definitions/lostRevenue.js";
+import {
+    METRIC_ACTUAL_REVENUE,
+    METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
+} from "../metrics/definitions/lostRevenue.js";
 import { computeAssignedBeyondKr } from "../formulas/countAssignedBeyondKr.js";
 import { computeOukrDeviation } from "../formulas/oukrDeviation.js";
 import {
@@ -46,11 +50,15 @@ function emptyProcessedMkb(visitId, mkbCode, status, extra = {}) {
             [METRIC_ASSIGNED_BEYOND_KR]: null,
             [METRIC_OUKR_DEVIATION]: null,
             [METRIC_LOST_REVENUE]: null,
+            [METRIC_POTENTIAL_REVENUE]: null,
+            [METRIC_ACTUAL_REVENUE]: null,
         },
         oukr: null,
         matchedRequired: null,
         appointmentOukrPercent: null,
         lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        potentialRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        actualRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: [
             {
                 kind: "clinicalRecommendations",
@@ -159,11 +167,15 @@ export function processVisitMkb(input) {
             }),
             [METRIC_OUKR_DEVIATION]: computeOukrDeviation(stats.oukr, stats.matchedRequired),
             [METRIC_LOST_REVENUE]: null,
+            [METRIC_POTENTIAL_REVENUE]: null,
+            [METRIC_ACTUAL_REVENUE]: null,
         },
         oukr: stats.oukr,
         matchedRequired: stats.matchedRequired,
         appointmentOukrPercent,
         lostRevenueCompleteness: emptyLostRevenueCompleteness("ok"),
+        potentialRevenueCompleteness: emptyLostRevenueCompleteness("ok"),
+        actualRevenueCompleteness: emptyLostRevenueCompleteness("ok"),
         availability: [
             { kind: "visit", status: "ready" },
             { kind: "diagnoses", status: "ready" },

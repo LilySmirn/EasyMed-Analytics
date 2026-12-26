@@ -52,9 +52,13 @@ export interface Nosology {
     totalServicesAssigned: number | null;
     avgServicesPerVisit: number | null;
 
-    revenue: string | null;
+    revenue: string | number | null;
+    revenueStatus?: NosologyOukrStatus | null;
+    revenueCoverage?: AnalyticalDisplayCoverage | null;
     avgCheck: string | null;
-    potentialRevenue: string | null;
+    potentialRevenue: string | number | null;
+    potentialRevenueStatus?: NosologyOukrStatus | null;
+    potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostOUKRRevenue: string | null;
     lostOUKRPercent: number | null;
     patientRevenueLoss: string | null;
@@ -123,6 +127,39 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
                     subject="Назначено сверх КР"
                 />
             );
+        }
+
+        if (col.key === "revenue" || col.key === "potentialRevenue") {
+            const status =
+                col.key === "revenue" ? item.revenueStatus : item.potentialRevenueStatus;
+            if (status || item.oukrStatus) {
+                return (
+                    <AnalyticalMetricValue
+                        value={
+                            typeof (col.key === "revenue"
+                                ? item.revenue
+                                : item.potentialRevenue) === "number"
+                                ? ((col.key === "revenue"
+                                      ? item.revenue
+                                      : item.potentialRevenue) as number)
+                                : null
+                        }
+                        status={status ?? item.oukrStatus}
+                        coverage={
+                            col.key === "revenue"
+                                ? item.revenueCoverage ?? item.oukrCoverage
+                                : item.potentialRevenueCoverage ?? item.oukrCoverage
+                        }
+                        kind="money"
+                        pendingLabel={
+                            col.key === "revenue"
+                                ? "Расчёт выручки…"
+                                : "Расчёт потенциальной выручки…"
+                        }
+                        subject={col.key === "revenue" ? "Выручка" : "Потенциальная выручка"}
+                    />
+                );
+            }
         }
 
         const value = item[col.key];

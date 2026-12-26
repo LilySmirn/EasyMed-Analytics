@@ -25,7 +25,9 @@ import {
     registerOukrDeviationMetric,
 } from "./definitions/oukrDeviation.js";
 import {
+    METRIC_ACTUAL_REVENUE,
     METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
     registerLostRevenueMetric,
 } from "./definitions/lostRevenue.js";
 
@@ -100,6 +102,14 @@ test("lost revenue registers as a finance-dependent sum metric", () => {
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [null, null]), null);
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, 0]), 0);
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, null]), null);
+    assert.equal(metricRegistry.has(METRIC_POTENTIAL_REVENUE), true);
+    assert.equal(metricRegistry.has(METRIC_ACTUAL_REVENUE), true);
+    assert.equal(metricRegistry.get(METRIC_POTENTIAL_REVENUE).aggregation, "sum");
+    assert.equal(metricRegistry.get(METRIC_ACTUAL_REVENUE).requires.includes("finance"), true);
+    assert.equal(aggregateMetricValues(METRIC_POTENTIAL_REVENUE, [2100, 0, null, 800]), 2900);
+    assert.equal(aggregateMetricValues(METRIC_ACTUAL_REVENUE, [1300, 0, null, 800]), 2100);
+    assert.equal(aggregateMetricValues(METRIC_POTENTIAL_REVENUE, [0, null]), null);
+    assert.equal(aggregateMetricValues(METRIC_ACTUAL_REVENUE, [0, 0]), 0);
 });
 
 test("aggregateMetricValues uses mean for assignability and sum for oukr", () => {

@@ -99,6 +99,8 @@ export type ProcessedVisitMkb = {
     appointmentOukrPercent: number | null;
     /** Completeness of lost-revenue pricing; independent of the numeric metric. */
     lostRevenueCompleteness?: LostRevenueCompleteness | null;
+    potentialRevenueCompleteness?: LostRevenueCompleteness | null;
+    actualRevenueCompleteness?: LostRevenueCompleteness | null;
     availability: DataAvailability[];
     error?: string | null;
 };
@@ -144,6 +146,8 @@ export type ProcessedVisit = {
     appointmentOukrPercent: number | null;
     /** Completeness of lost-revenue pricing; independent of the numeric metric. */
     lostRevenueCompleteness?: LostRevenueCompleteness | null;
+    potentialRevenueCompleteness?: LostRevenueCompleteness | null;
+    actualRevenueCompleteness?: LostRevenueCompleteness | null;
     availability: DataAvailability[];
 };
 

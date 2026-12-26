@@ -55,9 +55,13 @@ export interface Specialty {
     totalServices: number | null;
     overKR: number | null;
 
-    revenue: string | null;
+    revenue: string | number | null;
+    revenueStatus?: SpecialtyOukrStatus | null;
+    revenueCoverage?: AnalyticalDisplayCoverage | null;
     avgBill: string | null;
-    potentialRevenue: string | null;
+    potentialRevenue: string | number | null;
+    potentialRevenueStatus?: SpecialtyOukrStatus | null;
+    potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostOUKRRevenue: string | null;
     lostOUKRPercent: number | null;
 }
@@ -129,6 +133,39 @@ export function SpecialtiesTable({ data, useFinance, loading = false }: Props) {
                     subject="Отклонение ОУКР"
                 />
             );
+        }
+
+        if (col.key === "revenue" || col.key === "potentialRevenue") {
+            const status =
+                col.key === "revenue" ? spec.revenueStatus : spec.potentialRevenueStatus;
+            if (status || spec.oukrStatus) {
+                return (
+                    <AnalyticalMetricValue
+                        value={
+                            typeof (col.key === "revenue"
+                                ? spec.revenue
+                                : spec.potentialRevenue) === "number"
+                                ? ((col.key === "revenue"
+                                      ? spec.revenue
+                                      : spec.potentialRevenue) as number)
+                                : null
+                        }
+                        status={status ?? spec.oukrStatus}
+                        coverage={
+                            col.key === "revenue"
+                                ? spec.revenueCoverage ?? spec.oukrCoverage
+                                : spec.potentialRevenueCoverage ?? spec.oukrCoverage
+                        }
+                        kind="money"
+                        pendingLabel={
+                            col.key === "revenue"
+                                ? "Расчёт выручки…"
+                                : "Расчёт потенциальной выручки…"
+                        }
+                        subject={col.key === "revenue" ? "Выручка" : "Потенциальная выручка"}
+                    />
+                );
+            }
         }
 
         const value = spec[col.key];

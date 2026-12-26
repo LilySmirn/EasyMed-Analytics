@@ -7,7 +7,11 @@ import {
 } from "../metrics/definitions/oukr.js";
 import { METRIC_ASSIGNED_BEYOND_KR } from "../metrics/definitions/assignedBeyondKr.js";
 import { METRIC_OUKR_DEVIATION } from "../metrics/definitions/oukrDeviation.js";
-import { METRIC_LOST_REVENUE } from "../metrics/definitions/lostRevenue.js";
+import {
+    METRIC_ACTUAL_REVENUE,
+    METRIC_LOST_REVENUE,
+    METRIC_POTENTIAL_REVENUE,
+} from "../metrics/definitions/lostRevenue.js";
 import {
     computeAssignedBeyondKr,
     unmatchedAssignmentsAcrossSelectedKr,
@@ -157,6 +161,8 @@ export function processVisit(input) {
             ? computeOukrDeviation(stats.oukr, stats.matchedRequired)
             : null,
         [METRIC_LOST_REVENUE]: null,
+        [METRIC_POTENTIAL_REVENUE]: null,
+        [METRIC_ACTUAL_REVENUE]: null,
     };
 
     const processed = {
@@ -180,6 +186,8 @@ export function processVisit(input) {
         matchedRequired: metrics[METRIC_MATCHED_REQUIRED],
         appointmentOukrPercent: metrics[METRIC_OUKR_ASSIGNABILITY],
         lostRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        potentialRevenueCompleteness: emptyLostRevenueCompleteness(status),
+        actualRevenueCompleteness: emptyLostRevenueCompleteness(status),
         availability: buildVisitAvailability(status, coverage),
     };
 

@@ -4,6 +4,21 @@ import {
 } from "../formulas/formatDisplayPercent.js";
 import { LOST_REVENUE_HINT } from "../formulas/lostRevenue.js";
 
+const POTENTIAL_REVENUE_HINT =
+    "Стоимость всех обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены";
+const ACTUAL_REVENUE_HINT =
+    "Стоимость назначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены";
+
+/**
+ * @param {string} [subject]
+ * @returns {string}
+ */
+function moneyMetricHint(subject) {
+    if (subject === "Потенциальная выручка") return POTENTIAL_REVENUE_HINT;
+    if (subject === "Выручка" || subject === "Фактическая выручка") return ACTUAL_REVENUE_HINT;
+    return LOST_REVENUE_HINT;
+}
+
 /** @typedef {"ok"|"pending"|"partial"|"missing-kr"|"error"|"empty"|null|undefined} AnalyticalDisplayStatus */
 
 /**
@@ -210,7 +225,7 @@ export function formatAnalyticalMetricDisplay(input) {
     }
 
     if (status === "partial") {
-        const hint = [input.kind === "money" ? LOST_REVENUE_HINT : null, coverageHint(coverage, metric, input.subject)]
+        const hint = [input.kind === "money" ? moneyMetricHint(input.subject) : null, coverageHint(coverage, metric, input.subject)]
             .filter(Boolean)
             .join(" ");
         if (!hasValue) {
@@ -242,7 +257,7 @@ export function formatAnalyticalMetricDisplay(input) {
         coverage && coverage.fallback > 0 ? `fallback: ${coverage.fallback}` : undefined;
     return {
         text: formatMetricValue(value, input.kind),
-        title: input.kind === "money" ? LOST_REVENUE_HINT : fallbackHint,
+        title: input.kind === "money" ? moneyMetricHint(input.subject) : fallbackHint,
     };
 }
 
