@@ -1,4 +1,5 @@
 import {
+    aggregateLostRevenueValues,
     computeLostRevenueIndividual,
     METRIC_LOST_REVENUE,
 } from "../../formulas/lostRevenue.js";
@@ -11,8 +12,10 @@ export { METRIC_LOST_REVENUE };
  * Safe to call multiple times (idempotent overwrite).
  *
  * Individual value uses already processed required measures and the organization
- * price list. Aggregation sums available known-price amounts; units without a
- * calculated value are excluded. An empty group stays null, not 0.
+ * price list. Aggregation sums known amounts and keeps a positive total even
+ * when coverage is incomplete. A zero total is shown only when every unit is
+ * a complete calculation; unknown cost, unavailable KR, or an incomplete
+ * numeric 0 yields null. An empty group stays null, not 0.
  */
 export function registerLostRevenueMetric(registry = metricRegistry) {
     registry.register({
@@ -34,6 +37,7 @@ export function registerLostRevenueMetric(registry = metricRegistry) {
             allowPartialDiagnosisCoverage: true,
         },
         computeIndividual: computeLostRevenueIndividual,
+        aggregate: aggregateLostRevenueValues,
     });
 }
 

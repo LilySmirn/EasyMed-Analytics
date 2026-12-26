@@ -7,6 +7,7 @@ import { BackButton } from "@/components/BackButton";
 import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { InlineDrawerItem, useInlineDrawer } from "@/context/InlineDrawerContext";
 import { useFilters } from "@/context/FiltersContext";
+import { useAnalyticalPageSync } from "@/context/AnalyticalPageSyncContext";
 import { Doctor } from "@/components/DoctorsTable/DoctorsTable";
 import { NosologyDoctor } from "@/components/NosologyDoctorsTable";
 import { Specialty } from "@/components/SpecialtiesTable/SpecialtiesTable";
@@ -96,10 +97,12 @@ export default function AppointmentsPageInner() {
     const oukrRequestIdRef = useRef(0);
 
     const { setItems, setCurrentId } = useInlineDrawer();
-    const { filters, dateRange, filtersReady } = useFilters();
+    const { dateRange, filtersReady } = useFilters();
+    const { requestFilters, drawerFilters, doctorMetaReady, overlay, pageContext } =
+        useAnalyticalPageSync();
 
-    // Navigation context (id / specialty / nosology) stays in the URL only — never written to
-    // global TopFilters localStorage. Menu links without these params clear the context.
+    // User TopFilters stay in FiltersContext. Drill-down doctor / specialty / nosology
+    // stay in the URL and are overlaid for display via AnalyticalPageContext.
 
     useEffect(() => {
         if (doctorId) {
@@ -117,7 +120,7 @@ export default function AppointmentsPageInner() {
 
     useEffect(() => {
         setPage(1);
-    }, [doctorId, filters, dateRange, nosologyId, specialtyName]);
+    }, [doctorId, requestFilters, dateRange, nosologyId, specialtyName]);
 
     const handleSortChange = useCallback((key: string) => {
         const normalizedKey = key === "number" ? "number" : "date";
@@ -133,25 +136,14 @@ export default function AppointmentsPageInner() {
     }, []);
 
     const loadAppointments = useCallback(async () => {
-        if (!doctorId || !sourceReady || !filtersReady) return;
+        if (!doctorId || !sourceReady || !filtersReady || !doctorMetaReady) return;
 
         setLoading(true);
         const requestId = ++oukrRequestIdRef.current;
 
         try {
-            const filterDoctorIds = Array.isArray(filters.doctor) ? filters.doctor : [];
-            // Page doctor is navigation context; TopFilters doctor further restricts when set.
-            // Empty intersection must yield an empty result — not “all doctors”.
-            const doctorIntersectEmpty =
-                filterDoctorIds.length > 0 && !filterDoctorIds.includes(doctorId);
-            if (doctorIntersectEmpty) {
-                setAppointments([]);
-                setTotal(0);
-                setLoading(false);
-                return;
-            }
-
-            const filtersWithoutDoctor = { ...filters, doctor: [] as string[] };
+            const filtersWithoutDoctor = { ...requestFilters, doctor: [] as string[] };
+            const contextSpecialty = pageContext.specialty ?? overlay.specialties[0] ?? null;
 
             const url = buildUrlWithTopFilters("/api/appointments", filtersWithoutDoctor, {
                 dateRange,
@@ -162,8 +154,7 @@ export default function AppointmentsPageInner() {
                     sort: sortKey,
                     order: sortOrder,
                     ...(nosologyId ? { nosology: nosologyId } : {}),
-                    // URL specialty is page context and must win over global specialty filter.
-                    ...(specialtyName ? { specialty: specialtyName } : {}),
+                    ...(contextSpecialty ? { specialty: contextSpecialty } : {}),
                 },
             });
 
@@ -184,7 +175,7 @@ export default function AppointmentsPageInner() {
                     responseKeys: visitIds,
                     contextDoctorId: doctorId,
                     contextNosology: nosologyId,
-                    contextSpecialty: specialtyName,
+                    contextSpecialty,
                     onChunk: (payload) => {
                         if (requestId !== oukrRequestIdRef.current) return;
                         setAppointments((prev) => mergeAppointmentOukr(prev, payload.groups));
@@ -211,14 +202,16 @@ export default function AppointmentsPageInner() {
         dataSource,
         dateRange,
         doctorId,
-        filters,
+        doctorMetaReady,
         filtersReady,
         nosologyId,
+        overlay.specialties,
         page,
+        pageContext.specialty,
+        requestFilters,
         sortKey,
         sortOrder,
         sourceReady,
-        specialtyName,
     ]);
 
     useEffect(() => {
@@ -257,7 +250,7 @@ export default function AppointmentsPageInner() {
 
             try {
                 const data = await dataGateway.getDoctors(
-                    buildUrlWithTopFilters('/api/doctors', filters, { dateRange })
+                    buildUrlWithTopFilters('/api/doctors', requestFilters, { dateRange })
                 );
                 const doctor = data.find((item) => item.id === activeDoctorId);
                 if (!cancelled) {
@@ -275,21 +268,19 @@ export default function AppointmentsPageInner() {
         return () => {
             cancelled = true;
         };
-    }, [dataSource, dateRange, doctorId, filters, sourceReady]);
+    }, [dataSource, dateRange, doctorId, requestFilters, sourceReady]);
 
     useEffect(() => {
-        if (!sourceReady || !filtersReady) return;
+        if (!sourceReady || !filtersReady || (doctorId && !doctorMetaReady)) return;
 
         let cancelled = false;
 
         async function loadDrawerItems() {
             if (dataSource === "excel") {
                 try {
-                    // Keep doctor list independent from calendar; date filters apply to visits.
-                    // Prefer URL specialty so the left panel matches the specialties → appointments flow.
-                    const filtersForDrawer = specialtyName
-                        ? { ...filters, specialty: [specialtyName] }
-                        : filters;
+                    // Keep doctor list independent from the currently opened doctor.
+                    // Date filters apply to visits; org / URL specialty still scope the catalog.
+                    const filtersForDrawer = drawerFilters;
 
                     if (nosologyId) {
                         // Full export period for the nosology doctor catalog; org/specialty still apply.
@@ -354,7 +345,7 @@ export default function AppointmentsPageInner() {
                     encodeURIComponent(nosologyId),
                     buildUrlWithTopFilters(
                         `/api/nosologies/${encodeURIComponent(nosologyId)}/doctors`,
-                        filters,
+                        drawerFilters,
                         {
                             dateRange,
                         }
@@ -383,7 +374,7 @@ export default function AppointmentsPageInner() {
             if (specialtyName) {
                 dataGateway
                     .getSpecialties(
-                        buildUrlWithTopFilters('/api/specialities', filters, { dateRange })
+                        buildUrlWithTopFilters('/api/specialities', drawerFilters, { dateRange })
                     )
                     .then((data: Specialty[]) => {
                         if (cancelled) return;
@@ -404,11 +395,11 @@ export default function AppointmentsPageInner() {
             }
 
             dataGateway
-                .getDoctors(buildUrlWithTopFilters('/api/doctors', filters, { dateRange }))
+                .getDoctors(buildUrlWithTopFilters('/api/doctors', drawerFilters, { dateRange }))
                 .then((data: DrawerDoctor[]) => {
                     if (cancelled) return;
 
-                    const drawerFiltered = applyFilters<DrawerDoctor>(data, filters, {
+                    const drawerFiltered = applyFilters<DrawerDoctor>(data, drawerFilters, {
                         specialty: { field: "profession" },
                         type: {
                             custom: (item: DrawerDoctor, value: FilterValue) => {
@@ -437,7 +428,9 @@ export default function AppointmentsPageInner() {
     }, [
         dataSource,
         dateRange,
-        filters,
+        doctorId,
+        doctorMetaReady,
+        drawerFilters,
         filtersReady,
         nosologyId,
         setItems,
@@ -463,7 +456,7 @@ export default function AppointmentsPageInner() {
         );
     }
 
-    const tableLoading = loading || !sourceReady || !filtersReady;
+    const tableLoading = loading || !sourceReady || !filtersReady || !doctorMetaReady;
 
     return (
         <div className="px-4 py-6 sm:px-6 lg:px-4">

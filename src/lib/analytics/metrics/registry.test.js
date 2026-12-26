@@ -98,6 +98,8 @@ test("lost revenue registers as a finance-dependent sum metric", () => {
     assert.equal(metricRegistry.get(METRIC_LOST_REVENUE).requires.includes("finance"), true);
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [1300, 0, null, 800]), 2100);
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [null, null]), null);
+    assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, 0]), 0);
+    assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, null]), null);
 });
 
 test("aggregateMetricValues uses mean for assignability and sum for oukr", () => {

@@ -9,6 +9,7 @@ import {
 import { METRIC_OUKR } from "../metrics/definitions/oukr.js";
 import {
     aggregateLostRevenueCompleteness,
+    aggregateLostRevenueValues,
     computeLostRevenueFromMeasures,
     computeLostRevenueIndividual,
 } from "./lostRevenue.js";
@@ -368,10 +369,52 @@ test("partial KR uses reliably processed diagnoses and keeps incompleteness", ()
     assert.equal(processed.lostRevenueCompleteness.complete, false);
 });
 
+function completeLostRevenue(knownSum = 0) {
+    return {
+        knownSum,
+        unassigned: knownSum > 0 ? 1 : 0,
+        priced: knownSum > 0 ? 1 : 0,
+        noMatch: 0,
+        priceConflict: 0,
+        invalidPrice: 0,
+        krStatus: "ready",
+        complete: true,
+        status: "complete",
+    };
+}
+
+function incompleteZeroLostRevenue(overrides = {}) {
+    return {
+        knownSum: 0,
+        unassigned: 2,
+        priced: 1,
+        noMatch: 1,
+        priceConflict: 0,
+        invalidPrice: 0,
+        krStatus: "ready",
+        complete: false,
+        status: "partial-prices",
+        ...overrides,
+    };
+}
+
+function lostRevenueUnit(visitId, status, value, completeness) {
+    return {
+        visitId,
+        status,
+        metrics: { [METRIC_LOST_REVENUE]: value, [METRIC_OUKR]: status === "ok" ? 1 : null },
+        oukr: status === "ok" ? 1 : null,
+        lostRevenueCompleteness: completeness,
+        coverage: { fallback: 0 },
+    };
+}
+
 test("aggregation sums known values, keeps zeros, and returns null for empty groups", () => {
     registerLostRevenueMetric();
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [1300, 0, null, 800]), 2100);
     assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [null, null]), null);
+    assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, 0, 0]), 0);
+    assert.equal(aggregateMetricValues(METRIC_LOST_REVENUE, [0, null, 0]), null);
 
     const visits = [
         visit({ id: "v1", employeeId: "doc1" }),
@@ -419,6 +462,185 @@ test("aggregation sums known values, keeps zeros, and returns null for empty gro
     assert.equal(doc1.metrics[METRIC_OUKR], 2);
     assert.equal(doc1.metricStatuses[METRIC_LOST_REVENUE], "partial");
     assert.equal(doc2.metrics[METRIC_LOST_REVENUE], null);
+});
+
+test("lost revenue aggregation keeps complete zeros and hides incomplete zeros", () => {
+    registerLostRevenueMetric();
+
+    const completeZero = {
+        status: "ok",
+        lostRevenueCompleteness: completeLostRevenue(0),
+    };
+    const incompleteZero = {
+        status: "ok",
+        lostRevenueCompleteness: incompleteZeroLostRevenue(),
+    };
+    const unknownPrice = {
+        status: "ok",
+        lostRevenueCompleteness: {
+            knownSum: null,
+            unassigned: 2,
+            priced: 0,
+            noMatch: 2,
+            priceConflict: 0,
+            invalidPrice: 0,
+            krStatus: "ready",
+            complete: false,
+            status: "partial-prices",
+        },
+    };
+    const missingKr = {
+        status: "missing-kr",
+        lostRevenueCompleteness: {
+            knownSum: null,
+            unassigned: 0,
+            priced: 0,
+            noMatch: 0,
+            priceConflict: 0,
+            invalidPrice: 0,
+            krStatus: "missing",
+            complete: false,
+            status: "missing-kr",
+        },
+    };
+    const partialZero = {
+        status: "partial",
+        lostRevenueCompleteness: incompleteZeroLostRevenue({
+            unassigned: 0,
+            priced: 0,
+            noMatch: 0,
+            krStatus: "partial",
+            status: "partial-kr",
+        }),
+    };
+
+    assert.equal(
+        aggregateLostRevenueValues([0, 0, 0], [completeZero, completeZero, completeZero]),
+        0
+    );
+    assert.equal(
+        aggregateLostRevenueValues(
+            [0, 0, null],
+            [completeZero, completeZero, unknownPrice]
+        ),
+        null
+    );
+    assert.equal(
+        aggregateLostRevenueValues([0, 0], [completeZero, incompleteZero]),
+        null
+    );
+    assert.equal(
+        aggregateLostRevenueValues([0, 0], [completeZero, partialZero]),
+        null
+    );
+    assert.equal(
+        aggregateLostRevenueValues([0, null], [completeZero, missingKr]),
+        null
+    );
+    assert.equal(
+        aggregateLostRevenueValues([1300, 0, null], [completeZero, incompleteZero, unknownPrice]),
+        1300
+    );
+    assert.equal(aggregateLostRevenueValues([null, null], [missingKr, unknownPrice]), null);
+});
+
+test("central aggregation uses lostRevenue completeness at visit and visit-mkb levels", () => {
+    registerLostRevenueMetric();
+
+    const visits = [
+        visit({ id: "z1", employeeId: "doc1", mkbCodes: ["J35.0"] }),
+        visit({ id: "z2", employeeId: "doc1", mkbCodes: ["J35.0"] }),
+        visit({ id: "u1", employeeId: "doc1", mkbCodes: ["J35.0"] }),
+        visit({ id: "p1", employeeId: "doc2", mkbCodes: ["J35.0"] }),
+        visit({ id: "c1", employeeId: "doc3", mkbCodes: ["J35.0"] }),
+        visit({ id: "c2", employeeId: "doc3", mkbCodes: ["J35.0"] }),
+    ];
+
+    const visitLookup = (visitId) => {
+        if (visitId === "z1" || visitId === "z2" || visitId === "c1" || visitId === "c2") {
+            return lostRevenueUnit(visitId, "ok", 0, completeLostRevenue(0));
+        }
+        if (visitId === "u1") {
+            return lostRevenueUnit(visitId, "ok", null, {
+                knownSum: null,
+                unassigned: 3,
+                priced: 0,
+                noMatch: 3,
+                priceConflict: 0,
+                invalidPrice: 0,
+                krStatus: "ready",
+                complete: false,
+                status: "partial-prices",
+            });
+        }
+        return lostRevenueUnit(
+            visitId,
+            "partial",
+            0,
+            incompleteZeroLostRevenue({
+                unassigned: 0,
+                priced: 0,
+                noMatch: 0,
+                krStatus: "partial",
+                status: "partial-kr",
+            })
+        );
+    };
+
+    const visitUnits = buildAggregateUnits(visits, {
+        grain: "visit",
+        lookupVisit: visitLookup,
+        lookupVisitMkb: () => null,
+    });
+    const byDoctor = aggregateAnalyticalUnits(visitUnits, {
+        groupBy: "doctor",
+        metrics: [METRIC_LOST_REVENUE, METRIC_OUKR],
+        grain: "visit",
+    });
+    const mixed = byDoctor.find((row) => row.key === "doc1");
+    const partial = byDoctor.find((row) => row.key === "doc2");
+    const completeZeros = byDoctor.find((row) => row.key === "doc3");
+    assert.equal(mixed.metrics[METRIC_LOST_REVENUE], null);
+    assert.equal(mixed.metrics[METRIC_OUKR], 3);
+    assert.equal(partial.metrics[METRIC_LOST_REVENUE], null);
+    assert.equal(partial.metricStatuses[METRIC_LOST_REVENUE], "partial");
+    assert.equal(completeZeros.metrics[METRIC_LOST_REVENUE], 0);
+    assert.equal(completeZeros.metricStatuses[METRIC_LOST_REVENUE], "ok");
+
+    const mkbUnits = buildAggregateUnits(visits, {
+        grain: "visit-mkb",
+        lookupVisit: () => null,
+        lookupVisitMkb: (visitId, mkbCode) => ({
+            ...visitLookup(visitId),
+            mkbCode,
+        }),
+    });
+    const byNosology = aggregateAnalyticalUnits(mkbUnits, {
+        groupBy: "nosology",
+        metrics: [METRIC_LOST_REVENUE],
+        grain: "visit-mkb",
+    });
+    assert.equal(byNosology[0].metrics[METRIC_LOST_REVENUE], null);
+
+    const completeOnly = aggregateAnalyticalUnits(
+        buildAggregateUnits(
+            visits.filter((item) => item.employeeId === "doc3"),
+            {
+                grain: "visit-mkb",
+                lookupVisit: () => null,
+                lookupVisitMkb: (visitId, mkbCode) => ({
+                    ...visitLookup(visitId),
+                    mkbCode,
+                }),
+            }
+        ),
+        {
+            groupBy: "nosology",
+            metrics: [METRIC_LOST_REVENUE],
+            grain: "visit-mkb",
+        }
+    );
+    assert.equal(completeOnly[0].metrics[METRIC_LOST_REVENUE], 0);
 });
 
 test("computeLostRevenueIndividual reads compact stored metric", () => {

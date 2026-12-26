@@ -186,6 +186,7 @@ export async function queryExcelAppointments(
         {
             doctorId: query.doctorId,
             nosologyCode: query.nosology,
+            specialty: query.specialty,
         }
     );
     const visits = [

@@ -10,6 +10,7 @@ import { RiExternalLinkLine } from "@remixicon/react";
 import { AppointmentSummary, dataGateway } from "@/lib/dataGateway";
 import { buildUrlWithTopFilters } from "@/utils/topFiltersRequest";
 import { useFilters } from "@/context/FiltersContext";
+import { useAnalyticalPageSync } from "@/context/AnalyticalPageSyncContext";
 import type {
     AppointmentDetailService,
     AppointmentDetailsPayload,
@@ -219,7 +220,8 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     const loadedAppointmentIdRef = useRef<string | null>(null);
 
     const { setItems, setCurrentId } = useInlineDrawer();
-    const { filters, dateRange, filtersReady } = useFilters();
+    const { dateRange, filtersReady } = useFilters();
+    const { requestFilters, doctorMetaReady, overlay, pageContext } = useAnalyticalPageSync();
     const router = useRouter();
     const searchParams = useSearchParams();
     const queryDoctorId = searchParams.get("id");
@@ -360,7 +362,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
     }, [appointmentId, dataSource, queryDoctorId]);
 
     useEffect(() => {
-        if (!doctorId || !filtersReady) return;
+        if (!doctorId || !filtersReady || !doctorMetaReady) return;
 
         const activeDoctorId = doctorId;
 
@@ -374,7 +376,8 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
         let cancelled = false;
 
         async function loadDrawerAppointments() {
-            const filtersWithoutDoctor = { ...filters, doctor: [] as string[] };
+            const filtersWithoutDoctor = { ...requestFilters, doctor: [] as string[] };
+            const contextSpecialty = pageContext.specialty ?? overlay.specialties[0] ?? specialty;
             const summariesUrl = buildUrlWithTopFilters("/api/appointments", filtersWithoutDoctor, {
                 dateRange,
                 extraParams: {
@@ -385,7 +388,7 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
                     sort: "date",
                     order: "desc",
                     ...(nosologyId ? { nosology: nosologyId } : {}),
-                    ...(specialty ? { specialty } : {}),
+                    ...(contextSpecialty ? { specialty: contextSpecialty } : {}),
                 },
             });
 
@@ -438,10 +441,13 @@ export default function AppointmentDetailsPage({ params }: AppointmentDetailsPag
         appointmentId,
         dateRange,
         doctorId,
-        filters,
+        doctorMetaReady,
         filtersReady,
         nosologyId,
+        overlay.specialties,
+        pageContext.specialty,
         queryDoctorId,
+        requestFilters,
         router,
         setItems,
         specialty,

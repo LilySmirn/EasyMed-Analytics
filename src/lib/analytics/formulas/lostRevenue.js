@@ -245,6 +245,105 @@ export function computeLostRevenueIndividual(unit) {
 }
 
 /**
+ * @param {unknown} unit
+ * @returns {LostRevenueCompleteness | null}
+ */
+function readLostRevenueCompleteness(unit) {
+    if (!unit || typeof unit !== "object") return null;
+    const completeness = /** @type {{ lostRevenueCompleteness?: unknown }} */ (unit)
+        .lostRevenueCompleteness;
+    if (!completeness || typeof completeness !== "object") return null;
+    return /** @type {LostRevenueCompleteness} */ (completeness);
+}
+
+/**
+ * A unit is a finished lost-revenue calculation only when KR is available
+ * and every unassigned required measure has a known price.
+ * Numeric 0 with incomplete coverage is not treated as a reliable zero.
+ *
+ * @param {unknown} unit
+ * @param {number | null | undefined} value
+ * @returns {boolean}
+ */
+function isLostRevenueUnitComplete(unit, value) {
+    if (!isFiniteNumber(value)) return false;
+
+    const completeness = readLostRevenueCompleteness(unit);
+    if (completeness) {
+        if (completeness.complete !== true) return false;
+        if (
+            completeness.krStatus &&
+            completeness.krStatus !== "ready" &&
+            completeness.krStatus !== "not-required"
+        ) {
+            return false;
+        }
+        const unassigned = completeness.unassigned ?? 0;
+        const priced = completeness.priced ?? 0;
+        if (priced < unassigned) return false;
+        if (completeness.status && completeness.status !== "complete") {
+            return false;
+        }
+        return true;
+    }
+
+    const status =
+        unit &&
+        typeof unit === "object" &&
+        typeof (/** @type {{ status?: unknown }} */ (unit).status) === "string"
+            ? /** @type {{ status: string }} */ (unit).status
+            : null;
+    if (status && status !== "ok") return false;
+    return true;
+}
+
+/**
+ * Aggregate lost revenue across calculation units.
+ *
+ * Known positive amounts stay visible even when coverage is incomplete.
+ * A zero total is returned only when every unit is a complete calculation.
+ * Unknown cost, unavailable KR, or an incomplete numeric 0 yields null.
+ * No calculated values yields null. Pending / loading status is unchanged
+ * by this aggregator and remains the caller's coverage status.
+ *
+ * @param {Array<number | null | undefined>} values
+ * @param {unknown[]} [units]
+ * @returns {number | null}
+ */
+export function aggregateLostRevenueValues(values, units) {
+    const list = Array.isArray(values) ? values : [];
+    let knownSum = 0;
+    let knownCount = 0;
+    for (const value of list) {
+        if (!isFiniteNumber(value)) continue;
+        knownSum += value;
+        knownCount += 1;
+    }
+    if (knownCount === 0) return null;
+
+    const total = roundMoney(knownSum);
+    if (total > 0) return total;
+
+    const unitList = Array.isArray(units) ? units : null;
+    if (!unitList) {
+        return list.every((value) => value === 0) ? 0 : null;
+    }
+
+    if (unitList.length !== list.length) return null;
+
+    const completenessItems = unitList.map((unit) => readLostRevenueCompleteness(unit));
+    const aggregatedCompleteness = aggregateLostRevenueCompleteness(completenessItems);
+    if (aggregatedCompleteness && aggregatedCompleteness.complete !== true) {
+        return null;
+    }
+
+    for (let i = 0; i < list.length; i += 1) {
+        if (!isLostRevenueUnitComplete(unitList[i], list[i])) return null;
+    }
+    return 0;
+}
+
+/**
  * Sum available completeness counters. Missing units are skipped.
  *
  * @param {Array<LostRevenueCompleteness | null | undefined>} items

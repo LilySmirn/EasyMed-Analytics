@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { CalendarPopover } from "@/components/CalendarFilter";
 import { FilterSelect } from "@/components/FilterSelect";
 import { ModeToggle } from "@/components/ModeToggle";
 import { useFilters } from "@/context/FiltersContext";
+import { useAnalyticalPageSync } from "@/context/AnalyticalPageSyncContext";
 import { useMode } from "@/context/ModeContext";
 import { ExcelDataPeriodHint } from "@/components/ExcelDataPeriodHint";
 import { buildDoctorFilterOptions } from "@/utils/doctorFilterOptions";
@@ -31,17 +32,19 @@ const MOCK_BRANCH_OPTIONS: FilterOption[] = [
 
 export function TopFilters() {
     const {
-        setFilter,
-        filters,
         dateRange,
         doctorOptions,
         setDoctorOptions,
         filtersReady,
-        clearFilters,
     } = useFilters();
+    const {
+        displayedFilters,
+        catalogFilters,
+        setSyncedFilter,
+        clearSyncedFilters,
+    } = useAnalyticalPageSync();
     const { mode, setMode, isReady } = useMode();
     const pathname = usePathname();
-    const router = useRouter();
     const isNosologyDetailsPage = pathname.startsWith("/nosologies/") && pathname !== "/nosologies";
     const isExcelConnectedSection =
         pathname === "/" ||
@@ -58,35 +61,7 @@ export function TopFilters() {
     const [branchLabel, setBranchLabel] = useState("Филиал");
 
     const handleClearFilters = () => {
-        clearFilters();
-
-        if (typeof window === "undefined") {
-            return;
-        }
-
-        const params = new URLSearchParams(window.location.search);
-        const hasNavigationContext =
-            params.has("id") ||
-            params.has("specialty") ||
-            params.has("nosology") ||
-            params.has("name");
-
-        if (!hasNavigationContext) {
-            return;
-        }
-
-        // Drop drill-down URL context; keep the user in the parent section.
-        if (pathname.startsWith("/appointments")) {
-            router.push("/doctors");
-            return;
-        }
-
-        if (pathname.startsWith("/nosologies/")) {
-            router.push("/nosologies");
-            return;
-        }
-
-        router.push(pathname);
+        clearSyncedFilters();
     };
 
     const getSingleValue = (value: string | string[] | undefined) =>
@@ -96,7 +71,7 @@ export function TopFilters() {
         Array.isArray(value) ? value.slice().sort().join("|") : value || "all";
 
     // Catalog options depend on org/specialty only — not on date/type/insurance churn.
-    const catalogFiltersKey = `${formatFilterList(filters.branch)}::${formatFilterList(filters.specialty)}`;
+    const catalogFiltersKey = `${formatFilterList(catalogFilters.branch)}::${formatFilterList(catalogFilters.specialty)}`;
 
     const excelFiltersDisabled = dataSource === "excel" && isExcelConnectedSection;
 
@@ -110,11 +85,11 @@ export function TopFilters() {
                     const filtersWithoutDoctor: Record<string, string | string[]> = {
                         doctor: [],
                     };
-                    if (filters.branch !== undefined) {
-                        filtersWithoutDoctor.branch = filters.branch;
+                    if (catalogFilters.branch !== undefined) {
+                        filtersWithoutDoctor.branch = catalogFilters.branch;
                     }
-                    if (filters.specialty !== undefined) {
-                        filtersWithoutDoctor.specialty = filters.specialty;
+                    if (catalogFilters.specialty !== undefined) {
+                        filtersWithoutDoctor.specialty = catalogFilters.specialty;
                     }
                     const url = buildUrlWithTopFilters("/api/employees", filtersWithoutDoctor, {
                         extraParams: {
@@ -154,14 +129,14 @@ export function TopFilters() {
                 setBranchLabel("Филиал");
 
                 const filtersWithoutDoctor = {
-                    specialty: filters.specialty,
+                    specialty: catalogFilters.specialty,
                     doctor: [] as string[],
                 };
                 const doctors = await dataGateway.getDoctors(
                     buildUrlWithTopFiltersLegacy("/api/doctors", filtersWithoutDoctor)
                 );
-                const selectedSpecialties = Array.isArray(filters.specialty)
-                    ? new Set(filters.specialty.map((item) => item.toLowerCase()))
+                const selectedSpecialties = Array.isArray(catalogFilters.specialty)
+                    ? new Set(catalogFilters.specialty.map((item) => item.toLowerCase()))
                     : null;
 
                 const filteredDoctors =
@@ -191,10 +166,10 @@ export function TopFilters() {
             isCancelled = true;
         };
     }, [
+        catalogFilters.branch,
+        catalogFilters.specialty,
         catalogFiltersKey,
         dataSource,
-        filters.branch,
-        filters.specialty,
         isExcelConnectedSection,
         isNosologyDetailsPage,
         setDoctorOptions,
@@ -235,43 +210,43 @@ export function TopFilters() {
 
                     <FilterSelect
                         label="Специальность"
-                        values={Array.isArray(filters.specialty) ? filters.specialty : []}
-                        onMultiChange={(values) => setFilter("specialty", values)}
+                        values={Array.isArray(displayedFilters.specialty) ? displayedFilters.specialty : []}
+                        onMultiChange={(values) => setSyncedFilter("specialty", values)}
                         multiple
                         options={specialtyOptions}
                     />
 
                     <FilterSelect
                         label="Тип приёма"
-                        value={getSingleValue(filters.type)}
+                        value={getSingleValue(displayedFilters.type)}
                         options={[
                             { value: "all", label: "Все" },
                             { value: "first", label: "Первичный" },
                             { value: "second", label: "Повторный" },
                         ]}
-                        onChange={(v) => setFilter("type", v)}
+                        onChange={(v) => setSyncedFilter("type", v)}
                     />
 
                     <FilterSelect
                         label={branchLabel}
-                        values={Array.isArray(filters.branch) ? filters.branch : []}
-                        onMultiChange={(values) => setFilter("branch", values)}
+                        values={Array.isArray(displayedFilters.branch) ? displayedFilters.branch : []}
+                        onMultiChange={(values) => setSyncedFilter("branch", values)}
                         multiple
                         options={branchOptions}
                     />
 
                     <FilterSelect
                         label="Врач"
-                        values={Array.isArray(filters.doctor) ? filters.doctor : []}
-                        onMultiChange={(values) => setFilter("doctor", values)}
+                        values={Array.isArray(displayedFilters.doctor) ? displayedFilters.doctor : []}
+                        onMultiChange={(values) => setSyncedFilter("doctor", values)}
                         multiple
                         options={doctorOptions}
                     />
 
                     <FilterSelect
                         label="Страховые"
-                        value={getSingleValue(filters.insurance)}
-                        onChange={(v) => setFilter("insurance", v)}
+                        value={getSingleValue(displayedFilters.insurance)}
+                        onChange={(v) => setSyncedFilter("insurance", v)}
                         disabled={excelFiltersDisabled}
                         options={[
                             { value: "all", label: "Все" },
@@ -282,8 +257,8 @@ export function TopFilters() {
 
                     <FilterSelect
                         label="Вид услуг"
-                        value={getSingleValue(filters.serviceType)}
-                        onChange={(v) => setFilter("serviceType", v)}
+                        value={getSingleValue(displayedFilters.serviceType)}
+                        onChange={(v) => setSyncedFilter("serviceType", v)}
                         disabled={excelFiltersDisabled}
                         options={[
                             { value: "all", label: "Все" },
@@ -294,8 +269,8 @@ export function TopFilters() {
 
                     <FilterSelect
                         label="EasyMed"
-                        value={getSingleValue(filters.easyMed)}
-                        onChange={(v) => setFilter("easyMed", v)}
+                        value={getSingleValue(displayedFilters.easyMed)}
+                        onChange={(v) => setSyncedFilter("easyMed", v)}
                         disabled={excelFiltersDisabled}
                         options={[
                             { value: "all", label: "Все" },
