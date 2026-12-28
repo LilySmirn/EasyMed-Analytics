@@ -39,9 +39,8 @@ export const financeColumns: ColumnConfig[] = [
     { key: "totalServicesAssigned", label: "Назначено всего услуг", width: 132, minWidth: 132, align: "center" },
     { key: "servicesCompletedPercent", label: "Выполнено пациентами", width: 132, minWidth: 132, align: "center", color: true, hidden: true },
     { key: "avgServicesPerVisit", label: "Ср. назначаемость на прием", width: 150, minWidth: 150, align: "center" },
-    { key: "revenue", label: "Выручка", width: 112, minWidth: 112, align: "center" },
-    { key: "avgCheck", label: "Ср.чек", width: 96, minWidth: 96, align: "center" },
     { key: "potentialRevenue", label: "Потенциальная выручка", width: 148, minWidth: 148, align: "center" },
+    { key: "avgCheck", label: "Ср.чек", width: 96, minWidth: 96, align: "center" },
     { key: "lostOUKRRevenue", label: "Недореализованные ОУКР", width: 168, minWidth: 168, align: "center" },
     { key: "patientRevenueLoss", label: "Не выполнено пациентами", width: 148, minWidth: 148, align: "center", color: "reverse" },
 ];

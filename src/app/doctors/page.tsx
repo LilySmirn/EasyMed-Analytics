@@ -39,6 +39,10 @@ function mergeDoctorOukr(rows: Doctor[], groups: AnalyticalGroupRow[]): Doctor[]
                 normalizeAnalyticalDisplayStatus(fields.potentialRevenueStatus) ?? "pending",
             revenueCoverage: fields.actualRevenueCoverage,
             potentialRevenueCoverage: fields.potentialRevenueCoverage,
+            lostOUKRRevenue: fields.lostRevenue,
+            lostRevenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.lostRevenueStatus) ?? "pending",
+            lostRevenueCoverage: fields.lostRevenueCoverage,
         };
         if (
             status === "pending" &&
@@ -78,6 +82,9 @@ function finalizeUnresolvedDoctorOukr(rows: Doctor[]): Doctor[] {
             revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
             potentialRevenueStatus:
                 row.potentialRevenueStatus === "pending" ? "error" : row.potentialRevenueStatus,
+            lostOUKRRevenue: null,
+            lostRevenueStatus:
+                row.lostRevenueStatus === "pending" ? "error" : row.lostRevenueStatus,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

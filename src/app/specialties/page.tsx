@@ -41,6 +41,10 @@ function mergeSpecialtyOukr(rows: Specialty[], groups: AnalyticalGroupRow[]): Sp
                 normalizeAnalyticalDisplayStatus(fields.potentialRevenueStatus) ?? "pending",
             revenueCoverage: fields.actualRevenueCoverage,
             potentialRevenueCoverage: fields.potentialRevenueCoverage,
+            lostOUKRRevenue: fields.lostRevenue,
+            lostRevenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.lostRevenueStatus) ?? "pending",
+            lostRevenueCoverage: fields.lostRevenueCoverage,
         };
         if (
             status === "pending" &&
@@ -85,6 +89,9 @@ function finalizeUnresolvedSpecialtyOukr(rows: Specialty[]): Specialty[] {
             revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
             potentialRevenueStatus:
                 row.potentialRevenueStatus === "pending" ? "error" : row.potentialRevenueStatus,
+            lostOUKRRevenue: null,
+            lostRevenueStatus:
+                row.lostRevenueStatus === "pending" ? "error" : row.lostRevenueStatus,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

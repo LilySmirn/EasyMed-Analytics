@@ -42,6 +42,11 @@ function mergeNosologyDoctorOukr(
             revenueStatus:
                 normalizeAnalyticalDisplayStatus(fields.actualRevenueStatus) ?? "pending",
             revenueCoverage: fields.actualRevenueCoverage,
+            potentialRevenue: fields.potentialRevenue,
+            potentialRevenueStatus:
+                normalizeAnalyticalDisplayStatus(fields.potentialRevenueStatus) ?? "pending",
+            potentialRevenueCoverage: fields.potentialRevenueCoverage,
+            lostRevenue: fields.lostRevenue,
             lostRevenueValue: fields.lostRevenue,
         };
         if (status === "pending" && fields.oukr == null && fields.assignability == null) {
@@ -70,10 +75,14 @@ function finalizeUnresolvedNosologyDoctorOukr(rows: NosologyDoctor[]): NosologyD
             ...row,
             requiredServices: null,
             assignPercent: null,
+            lostRevenue: null,
             lostRevenueValue: null,
             revenue: null,
             revenueValue: null,
             revenueStatus: row.revenueStatus === "pending" ? "error" : row.revenueStatus,
+            potentialRevenue: null,
+            potentialRevenueStatus:
+                row.potentialRevenueStatus === "pending" ? "error" : row.potentialRevenueStatus,
             oukrStatus: "error",
             oukrCoverage: row.oukrCoverage ?? null,
         };

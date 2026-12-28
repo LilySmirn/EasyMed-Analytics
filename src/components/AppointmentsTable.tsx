@@ -54,6 +54,9 @@ export interface Appointment {
     revenueValue?: number | null;
     revenueStatus?: AppointmentOukrStatus | null;
     revenueCoverage?: AnalyticalDisplayCoverage | null;
+    potentialRevenue?: string | number | null;
+    potentialRevenueStatus?: AppointmentOukrStatus | null;
+    potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostRevenue: string | null;
     lostRevenueValue?: number | null;
     employeePosition?: string | null;
@@ -81,7 +84,7 @@ type AppointmentColumn = TableColumnSize & {
         | "assignedTotal"
         | "assignmentPercent"
         | "completionPercent"
-        | "revenue"
+        | "potentialRevenue"
         | "lostRevenue";
     hidden?: boolean;
 };
@@ -89,13 +92,13 @@ type AppointmentColumn = TableColumnSize & {
 const APPOINTMENT_COLUMNS: AppointmentColumn[] = [
     { key: "date", minWidth: 200 },
     { key: "mkb", width: 84, minWidth: 84 },
-    { key: "requiredServices", width: 124, minWidth: 124, hidden: true },
+    { key: "requiredServices", width: 84, minWidth: 84 },
     { key: "assignedRequired", width: 124, minWidth: 124 },
     { key: "assignedTotal", width: 124, minWidth: 124 },
     { key: "assignmentPercent", width: 156, minWidth: 156 },
     { key: "completionPercent", width: 132, minWidth: 132, hidden: true },
-    { key: "revenue", width: 120, minWidth: 120 },
-    { key: "lostRevenue", width: 150, minWidth: 150 },
+    { key: "potentialRevenue", width: 148, minWidth: 148 },
+    { key: "lostRevenue", width: 168, minWidth: 168 },
 ];
 
 function CompletionPercentCell({ value }: { value: number | null }) {
@@ -166,7 +169,7 @@ export function AppointmentsTable({
                                 if (col.key === "requiredServices") {
                                     return (
                                         <TableHeaderCell key={col.key} className="text-center">
-                                            Кол-во обяз. услуг
+                                            ОУКР
                                         </TableHeaderCell>
                                     );
                                 }
@@ -190,7 +193,7 @@ export function AppointmentsTable({
                                 if (col.key === "assignmentPercent") {
                                     return (
                                         <TableHeaderCell key={col.key} className="text-center">
-                                            Процент назначений ОУКР
+                                            Ср. назначаемость ОУКР
                                         </TableHeaderCell>
                                     );
                                 }
@@ -205,10 +208,10 @@ export function AppointmentsTable({
                                     );
                                 }
 
-                                if (col.key === "revenue") {
+                                if (col.key === "potentialRevenue") {
                                     return (
                                         <TableHeaderCell key={col.key} className="text-center">
-                                            Выручка
+                                            Потенциальная выручка
                                         </TableHeaderCell>
                                     );
                                 }
@@ -219,7 +222,7 @@ export function AppointmentsTable({
                                         className="text-center"
                                         title="Стоимость неназначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены"
                                     >
-                                        Потерянная выручка
+                                        Недореализованные ОУКР
                                     </TableHeaderCell>
                                 );
                             })}
@@ -343,21 +346,27 @@ export function AppointmentsTable({
                                             );
                                         }
 
-                                        if (col.key === "revenue") {
+                                        if (col.key === "potentialRevenue") {
                                             return (
                                                 <TableCell key={col.key} className="text-center">
-                                                    {a.oukrStatus || a.revenueStatus ? (
+                                                    {a.oukrStatus || a.potentialRevenueStatus ? (
                                                         <AnalyticalMetricValue
-                                                            value={a.revenueValue}
-                                                            status={a.revenueStatus ?? a.oukrStatus}
-                                                            coverage={a.revenueCoverage ?? a.oukrCoverage}
+                                                            value={
+                                                                typeof a.potentialRevenue === "number"
+                                                                    ? a.potentialRevenue
+                                                                    : null
+                                                            }
+                                                            status={a.potentialRevenueStatus ?? a.oukrStatus}
+                                                            coverage={
+                                                                a.potentialRevenueCoverage ?? a.oukrCoverage
+                                                            }
                                                             kind="money"
-                                                            pendingLabel="Расчёт выручки…"
-                                                            subject="Выручка"
+                                                            pendingLabel="Расчёт потенциальной выручки…"
+                                                            subject="Потенциальная выручка"
                                                             className="text-center"
                                                         />
                                                     ) : (
-                                                        <MissingDataValue value={a.revenue} />
+                                                        <MissingDataValue value={a.potentialRevenue} />
                                                     )}
                                                 </TableCell>
                                             );
@@ -371,8 +380,8 @@ export function AppointmentsTable({
                                                         status={a.oukrStatus}
                                                         coverage={a.oukrCoverage}
                                                         kind="money"
-                                                        pendingLabel="Расчёт потерянной выручки…"
-                                                        subject="Потерянная выручка"
+                                                        pendingLabel="Расчёт недореализованных ОУКР…"
+                                                        subject="Недореализованные ОУКР"
                                                         className="text-center"
                                                     />
                                                 ) : (

@@ -40,8 +40,7 @@ export const financeColumns: ColumnConfig[] = [
     { label: "Назначено всего услуг", key: "totalServices", sortable: true, width: 132, minWidth: 132, align: "center" },
     { label: "Выполнено пациентами", key: "servicesCompletedPercent", sortable: true, color: true, width: 132, minWidth: 132, align: "center", hidden: true },
     { label: "Ср. назначаемость на прием", key: "avgServicesPerVisit", sortable: true, width: 150, minWidth: 150, align: "center" },
-    { label: "Выручка", key: "revenue", sortable: true, width: 112, minWidth: 112, align: "center" },
-    { label: "Ср.чек", key: "avgBill", sortable: true, width: 96, minWidth: 96, align: "center" },
     { label: "Потенциальная выручка", key: "potentialRevenue", sortable: true, width: 148, minWidth: 148, align: "center" },
+    { label: "Ср.чек", key: "avgBill", sortable: true, width: 96, minWidth: 96, align: "center" },
     { label: "Недореализованные ОУКР", key: "lostOUKRRevenue", sortable: true, width: 168, minWidth: 168, align: "center" },
 ];

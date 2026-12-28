@@ -61,7 +61,9 @@ export interface Doctor {
     potentialRevenue: string | number | null;
     potentialRevenueStatus?: DoctorOukrStatus | null;
     potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
-    lostOUKRRevenue: string | null;
+    lostOUKRRevenue: string | number | null;
+    lostRevenueStatus?: DoctorOukrStatus | null;
+    lostRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostOUKRPercent: number | null;
 }
 
@@ -126,33 +128,26 @@ export function DoctorsTable({ data, loading = false }: DoctorsTableProps) {
             );
         }
 
-        if (col.key === "revenue" || col.key === "potentialRevenue") {
-            const status =
-                col.key === "revenue" ? row.revenueStatus : row.potentialRevenueStatus;
+        if (col.key === "lostOUKRRevenue" || col.key === "potentialRevenue") {
+            const isLost = col.key === "lostOUKRRevenue";
+            const status = isLost ? row.lostRevenueStatus : row.potentialRevenueStatus;
+            const money = row[col.key];
             if (status || row.oukrStatus) {
                 return (
                     <AnalyticalMetricValue
-                        value={
-                            typeof (col.key === "revenue" ? row.revenue : row.potentialRevenue) ===
-                            "number"
-                                ? ((col.key === "revenue"
-                                      ? row.revenue
-                                      : row.potentialRevenue) as number)
-                                : null
-                        }
+                        value={typeof money === "number" ? money : null}
                         status={status ?? row.oukrStatus}
                         coverage={
-                            col.key === "revenue"
-                                ? row.revenueCoverage ?? row.oukrCoverage
-                                : row.potentialRevenueCoverage ?? row.oukrCoverage
+                            (isLost ? row.lostRevenueCoverage : row.potentialRevenueCoverage) ??
+                            row.oukrCoverage
                         }
                         kind="money"
                         pendingLabel={
-                            col.key === "revenue"
-                                ? "Расчёт выручки…"
+                            isLost
+                                ? "Расчёт недореализованных ОУКР…"
                                 : "Расчёт потенциальной выручки…"
                         }
-                        subject={col.key === "revenue" ? "Выручка" : "Потенциальная выручка"}
+                        subject={col.label}
                     />
                 );
             }

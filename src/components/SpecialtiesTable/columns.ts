@@ -48,7 +48,6 @@ export const financeColumns: ColumnConfig[] = [
         hidden: true,
     },
     { key: "avgServicesPerVisit", label: "Ср. назначаемость на приём", width: 160, minWidth: 160, align: "center", hidden: true },
-    { key: "revenue", label: "Выручка", width: 112, minWidth: 112, align: "center" },
-    { key: "avgBill", label: "Ср.чек", width: 96, minWidth: 96, align: "center" },
     { key: "potentialRevenue", label: "Потенциальная выручка", width: 148, minWidth: 148, align: "center" },
+    { key: "avgBill", label: "Ср.чек", width: 96, minWidth: 96, align: "center" },
 ];

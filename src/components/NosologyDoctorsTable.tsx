@@ -47,7 +47,10 @@ export interface NosologyDoctor {
     revenueValue?: number | null;
     revenueStatus?: NosologyDoctorOukrStatus | null;
     revenueCoverage?: AnalyticalDisplayCoverage | null;
-    lostRevenue: string | null;
+    potentialRevenue?: string | number | null;
+    potentialRevenueStatus?: NosologyDoctorOukrStatus | null;
+    potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
+    lostRevenue: string | number | null;
     lostRevenueValue?: number | null;
     avgAssign: number | null;
 }
@@ -91,8 +94,8 @@ const COLUMNS: NosologyDoctorColumn[] = [
         align: "center",
         hidden: true,
     },
-    { key: "lostRevenue", label: "Потерянная выручка", width: 150, minWidth: 150, align: "center", title: "Стоимость неназначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены" },
-    { key: "revenue", label: "Выручка", width: 120, minWidth: 120, align: "center" },
+    { key: "lostRevenue", label: "Недореализованные ОУКР", width: 168, minWidth: 168, align: "center", title: "Стоимость неназначенных обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены" },
+    { key: "potentialRevenue", label: "Потенциальная выручка", width: 148, minWidth: 148, align: "center" },
     { key: "avgAssign", label: "Ср. назначаемость", width: 140, minWidth: 140, align: "center" },
 ];
 
@@ -228,8 +231,8 @@ export function NosologyDoctorsTable({
                                                         status={doctor.oukrStatus}
                                                         coverage={doctor.oukrCoverage}
                                                         kind="money"
-                                                        pendingLabel="Расчёт потерянной выручки…"
-                                                        subject="Потерянная выручка"
+                                                        pendingLabel="Расчёт недореализованных ОУКР…"
+                                                        subject="Недореализованные ОУКР"
                                                     />
                                                 ) : (
                                                     <MissingDataValue value={doctor.lostRevenue} />
@@ -238,25 +241,33 @@ export function NosologyDoctorsTable({
                                         );
                                     }
 
-                                    if (col.key === "revenue") {
+                                    if (col.key === "potentialRevenue") {
                                         return (
                                             <TableCell
                                                 key={col.key}
                                                 className={tableColumnAlignClass(col.align)}
                                             >
-                                                {doctor.oukrStatus || doctor.revenueStatus ? (
+                                                {doctor.oukrStatus || doctor.potentialRevenueStatus ? (
                                                     <AnalyticalMetricValue
-                                                        value={doctor.revenueValue}
-                                                        status={doctor.revenueStatus ?? doctor.oukrStatus}
+                                                        value={
+                                                            typeof doctor.potentialRevenue === "number"
+                                                                ? doctor.potentialRevenue
+                                                                : null
+                                                        }
+                                                        status={
+                                                            doctor.potentialRevenueStatus ??
+                                                            doctor.oukrStatus
+                                                        }
                                                         coverage={
-                                                            doctor.revenueCoverage ?? doctor.oukrCoverage
+                                                            doctor.potentialRevenueCoverage ??
+                                                            doctor.oukrCoverage
                                                         }
                                                         kind="money"
-                                                        pendingLabel="Расчёт выручки…"
-                                                        subject="Выручка"
+                                                        pendingLabel="Расчёт потенциальной выручки…"
+                                                        subject="Потенциальная выручка"
                                                     />
                                                 ) : (
-                                                    <MissingDataValue value={doctor.revenue} />
+                                                    <MissingDataValue value={doctor.potentialRevenue} />
                                                 )}
                                             </TableCell>
                                         );

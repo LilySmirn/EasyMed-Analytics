@@ -59,7 +59,9 @@ export interface Nosology {
     potentialRevenue: string | number | null;
     potentialRevenueStatus?: NosologyOukrStatus | null;
     potentialRevenueCoverage?: AnalyticalDisplayCoverage | null;
-    lostOUKRRevenue: string | null;
+    lostOUKRRevenue: string | number | null;
+    lostRevenueStatus?: NosologyOukrStatus | null;
+    lostRevenueCoverage?: AnalyticalDisplayCoverage | null;
     lostOUKRPercent: number | null;
     patientRevenueLoss: string | null;
 }
@@ -83,8 +85,17 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
         (col) => !col.hidden
     );
 
+    // «Не выполнено пациентами» is temporarily shown as a dash, so it must not affect sorting.
+    const rows = React.useMemo(
+        () =>
+            data.some((row) => row.patientRevenueLoss != null)
+                ? data.map((row) => ({ ...row, patientRevenueLoss: null }))
+                : data,
+        [data]
+    );
+
     const { items, requestSort, sortConfig } = useSortableData<Nosology>(
-        data,
+        rows,
         "nosologiesSorting"
     );
 
@@ -129,34 +140,30 @@ export function NosologiesTable({ data, loading = false }: NosologiesTableProps)
             );
         }
 
-        if (col.key === "revenue" || col.key === "potentialRevenue") {
-            const status =
-                col.key === "revenue" ? item.revenueStatus : item.potentialRevenueStatus;
+        if (col.key === "patientRevenueLoss") {
+            return <MissingDataValue />;
+        }
+
+        if (col.key === "lostOUKRRevenue" || col.key === "potentialRevenue") {
+            const isLost = col.key === "lostOUKRRevenue";
+            const status = isLost ? item.lostRevenueStatus : item.potentialRevenueStatus;
+            const money = item[col.key];
             if (status || item.oukrStatus) {
                 return (
                     <AnalyticalMetricValue
-                        value={
-                            typeof (col.key === "revenue"
-                                ? item.revenue
-                                : item.potentialRevenue) === "number"
-                                ? ((col.key === "revenue"
-                                      ? item.revenue
-                                      : item.potentialRevenue) as number)
-                                : null
-                        }
+                        value={typeof money === "number" ? money : null}
                         status={status ?? item.oukrStatus}
                         coverage={
-                            col.key === "revenue"
-                                ? item.revenueCoverage ?? item.oukrCoverage
-                                : item.potentialRevenueCoverage ?? item.oukrCoverage
+                            (isLost ? item.lostRevenueCoverage : item.potentialRevenueCoverage) ??
+                            item.oukrCoverage
                         }
                         kind="money"
                         pendingLabel={
-                            col.key === "revenue"
-                                ? "Расчёт выручки…"
+                            isLost
+                                ? "Расчёт недореализованных ОУКР…"
                                 : "Расчёт потенциальной выручки…"
                         }
-                        subject={col.key === "revenue" ? "Выручка" : "Потенциальная выручка"}
+                        subject={col.label}
                     />
                 );
             }
