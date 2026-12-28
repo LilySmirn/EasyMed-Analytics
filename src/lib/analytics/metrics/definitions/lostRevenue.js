@@ -37,7 +37,8 @@ const KR_REVENUE_NULL_POLICY = { excludeNullFromAggregate: true, includeZero: tr
  * price list. Aggregation sums known amounts and keeps a positive total even
  * when coverage is incomplete. A zero total is shown only when every unit is
  * a complete calculation; unknown cost, unavailable KR, or an incomplete
- * numeric 0 yields null. An empty group stays null, not 0.
+ * numeric 0 yields null. Units without catalog services are excluded.
+ * An empty group stays null, not 0.
  */
 export function registerLostRevenueMetric(registry = metricRegistry) {
     registry.register({

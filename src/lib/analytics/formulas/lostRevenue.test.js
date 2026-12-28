@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { processVisit } from "../process/processVisit.js";
 import { processVisitMkb } from "../process/processVisitMkb.js";
@@ -10,8 +11,11 @@ import {
 } from "../metrics/definitions/lostRevenue.js";
 import { METRIC_OUKR } from "../metrics/definitions/oukr.js";
 import {
+    aggregateActualRevenueValues,
     aggregateLostRevenueCompleteness,
     aggregateLostRevenueValues,
+    aggregatePotentialRevenueValues,
+    attachLostRevenue,
     computeKrRevenueFromMeasures,
     computeLostRevenueFromMeasures,
     computeLostRevenueIndividual,
@@ -391,9 +395,9 @@ function incompleteZeroLostRevenue(overrides = {}) {
         knownSum: 0,
         unassigned: 2,
         priced: 1,
-        noMatch: 1,
+        noMatch: 0,
         priceConflict: 0,
-        invalidPrice: 0,
+        invalidPrice: 1,
         krStatus: "ready",
         complete: false,
         status: "partial-prices",
@@ -484,8 +488,8 @@ test("lost revenue aggregation keeps complete zeros and hides incomplete zeros",
             knownSum: null,
             unassigned: 2,
             priced: 0,
-            noMatch: 2,
-            priceConflict: 0,
+            noMatch: 0,
+            priceConflict: 2,
             invalidPrice: 0,
             krStatus: "ready",
             complete: false,
@@ -511,7 +515,7 @@ test("lost revenue aggregation keeps complete zeros and hides incomplete zeros",
         lostRevenueCompleteness: incompleteZeroLostRevenue({
             unassigned: 0,
             priced: 0,
-            noMatch: 0,
+            invalidPrice: 0,
             krStatus: "partial",
             status: "partial-kr",
         }),
@@ -568,9 +572,9 @@ test("central aggregation uses lostRevenue completeness at visit and visit-mkb l
                 knownSum: null,
                 unassigned: 3,
                 priced: 0,
-                noMatch: 3,
+                noMatch: 0,
                 priceConflict: 0,
-                invalidPrice: 0,
+                invalidPrice: 3,
                 krStatus: "ready",
                 complete: false,
                 status: "partial-prices",
@@ -583,7 +587,7 @@ test("central aggregation uses lostRevenue completeness at visit and visit-mkb l
             incompleteZeroLostRevenue({
                 unassigned: 0,
                 priced: 0,
-                noMatch: 0,
+                invalidPrice: 0,
                 krStatus: "partial",
                 status: "partial-kr",
             })
@@ -835,8 +839,8 @@ test("aggregateLostRevenueCompleteness preserves price and KR incompleteness", (
             knownSum: 1300,
             unassigned: 3,
             priced: 1,
-            noMatch: 2,
-            priceConflict: 0,
+            noMatch: 0,
+            priceConflict: 2,
             invalidPrice: 0,
             krStatus: "ready",
             complete: false,
@@ -859,4 +863,298 @@ test("aggregateLostRevenueCompleteness preserves price and KR incompleteness", (
     assert.equal(aggregated.priced, 2);
     assert.equal(aggregated.status, "partial-kr");
     assert.equal(aggregated.complete, false);
+});
+
+const REVENUE_METRICS = [METRIC_LOST_REVENUE, METRIC_POTENTIAL_REVENUE, METRIC_ACTUAL_REVENUE];
+
+function required(sCode, title, assigned = false) {
+    return {
+        section: "required-diagnostics",
+        matchedVisitServiceId: assigned ? `s-${sCode}` : null,
+        title,
+        sCode,
+    };
+}
+
+function revenueUnit(measures, organizationKey = "organization1", status = "ok") {
+    return attachLostRevenue({ status, measures, metrics: {} }, organizationKey);
+}
+
+function revenueValues(unit) {
+    return {
+        lost: unit.metrics[METRIC_LOST_REVENUE],
+        potential: unit.metrics[METRIC_POTENTIAL_REVENUE],
+        actual: unit.metrics[METRIC_ACTUAL_REVENUE],
+    };
+}
+
+function aggregateUnits(units) {
+    const pick = (metricId) => units.map((unit) => unit.metrics[metricId]);
+    return {
+        lost: aggregateLostRevenueValues(pick(METRIC_LOST_REVENUE), units),
+        potential: aggregatePotentialRevenueValues(pick(METRIC_POTENTIAL_REVENUE), units),
+        actual: aggregateActualRevenueValues(pick(METRIC_ACTUAL_REVENUE), units),
+    };
+}
+
+test("available measure with known price: unassigned is lost, assigned is zero lost", () => {
+    const unassigned = revenueUnit([required("A01", "Лицевая дуга")]);
+    assert.deepEqual(revenueValues(unassigned), { lost: 1300, potential: 1300, actual: 0 });
+    assert.equal(unassigned.lostRevenueCompleteness.complete, true);
+    assert.equal(unassigned.actualRevenueCompleteness.complete, true);
+
+    const assigned = revenueUnit([required("A01", "Лицевая дуга", true)]);
+    assert.deepEqual(revenueValues(assigned), { lost: 0, potential: 1300, actual: 1300 });
+    assert.equal(assigned.lostRevenueCompleteness.complete, true);
+    assert.equal(assigned.lostRevenueCompleteness.status, "complete");
+});
+
+test("measure absent from the clinic catalog is excluded without price incompleteness", () => {
+    for (const assigned of [false, true]) {
+        const unit = revenueUnit([required("X99", "Нет в прайсе", assigned)]);
+        assert.deepEqual(revenueValues(unit), { lost: null, potential: null, actual: null });
+        for (const field of [
+            "lostRevenueCompleteness",
+            "potentialRevenueCompleteness",
+            "actualRevenueCompleteness",
+        ]) {
+            assert.equal(unit[field].complete, true);
+            assert.equal(unit[field].status, "complete");
+            assert.equal(unit[field].unassigned, 0);
+        }
+        assert.equal(unit.potentialRevenueCompleteness.noMatch, 1);
+        assert.equal(
+            (assigned ? unit.actualRevenueCompleteness : unit.lostRevenueCompleteness).noMatch,
+            1
+        );
+    }
+
+    const mixed = revenueUnit([
+        required("X99", "Нет в прайсе"),
+        required("A01", "Лицевая дуга", true),
+    ]);
+    assert.deepEqual(revenueValues(mixed), { lost: 0, potential: 1300, actual: 1300 });
+    assert.equal(mixed.lostRevenueCompleteness.complete, true);
+});
+
+test("unknown, invalid and conflicting catalog prices are null and incomplete", () => {
+    for (const [sCode, title, counter] of [
+        ["N01", "Без цены", "invalidPrice"],
+        ["N02", "Отрицательная", "invalidPrice"],
+        ["C01", "Конфликт A", "priceConflict"],
+    ]) {
+        const unassigned = revenueUnit([required(sCode, title)]);
+        assert.deepEqual(revenueValues(unassigned), { lost: null, potential: null, actual: null });
+        assert.equal(unassigned.lostRevenueCompleteness[counter], 1);
+        assert.equal(unassigned.lostRevenueCompleteness.status, "partial-prices");
+        assert.equal(unassigned.potentialRevenueCompleteness.status, "partial-prices");
+        assert.equal(unassigned.actualRevenueCompleteness.complete, true);
+
+        const assigned = revenueUnit([required(sCode, title, true)]);
+        assert.deepEqual(revenueValues(assigned), { lost: null, potential: null, actual: null });
+        assert.equal(assigned.actualRevenueCompleteness[counter], 1);
+        assert.equal(assigned.actualRevenueCompleteness.status, "partial-prices");
+        assert.equal(assigned.potentialRevenueCompleteness.status, "partial-prices");
+        assert.equal(assigned.lostRevenueCompleteness.complete, true);
+    }
+});
+
+test("zero revenue stays zero only without unknown prices of available measures", () => {
+    const assigned = required("A01", "Лицевая дуга", true);
+    const absent = required("X99", "Нет в прайсе");
+    const unknown = required("C01", "Конфликт A");
+
+    const clean = revenueUnit([assigned, absent]);
+    assert.equal(clean.metrics[METRIC_LOST_REVENUE], 0);
+
+    const incomplete = revenueUnit([assigned, absent, unknown]);
+    assert.equal(incomplete.metrics[METRIC_LOST_REVENUE], null);
+    assert.equal(incomplete.lostRevenueCompleteness.knownSum, 0);
+    assert.equal(incomplete.lostRevenueCompleteness.status, "partial-prices");
+    assert.equal(incomplete.metrics[METRIC_POTENTIAL_REVENUE], 1300);
+    assertKnownRevenueIdentity(incomplete);
+
+    const excluded = revenueUnit([absent]);
+    assert.deepEqual(aggregateUnits([clean, excluded]), { lost: 0, potential: 1300, actual: 1300 });
+    assert.deepEqual(aggregateUnits([excluded, excluded]), {
+        lost: null,
+        potential: null,
+        actual: null,
+    });
+    assert.equal(aggregateUnits([clean, excluded, revenueUnit([unknown])]).lost, null);
+    assert.equal(aggregateUnits([clean, incomplete]).lost, null);
+
+    const unassignedOnly = revenueUnit([required("A02", "Тонометрия")]);
+    assert.deepEqual(aggregateUnits([unassignedOnly, excluded]), {
+        lost: 800,
+        potential: 800,
+        actual: 0,
+    });
+    assert.deepEqual(aggregateUnits([clean, unassignedOnly, excluded]), {
+        lost: 800,
+        potential: 2100,
+        actual: 1300,
+    });
+});
+
+test("revenue uses the catalog of the visit clinic and ignores non-required measures", () => {
+    const measures = [
+        required("A01", "Лицевая дуга"),
+        required("A02", "Тонометрия"),
+        { ...required("A01", "По показаниям"), section: "indicated-diagnostics" },
+        { ...required("A01", "Лечение"), section: "other" },
+    ];
+    assert.deepEqual(revenueValues(revenueUnit(measures, "organization1")), {
+        lost: 2100,
+        potential: 2100,
+        actual: 0,
+    });
+    const other = revenueUnit(measures, "organization2");
+    assert.deepEqual(revenueValues(other), { lost: 4000, potential: 4000, actual: 0 });
+    assert.equal(other.lostRevenueCompleteness.noMatch, 1);
+    assert.equal(other.lostRevenueCompleteness.complete, true);
+});
+
+test("catalog availability does not change OUKR count or assignability", () => {
+    const run = (organizationKey) =>
+        processVisitMkb({
+            visitId: "org1:oukr",
+            mkbCode: "K07",
+            visitType: "primary",
+            visitServices: [
+                visitService("s1", "A01", { name: "Лицевая дуга" }),
+                visitService("s2", "X01", { name: "Сверх КР" }),
+            ],
+            krStatus: "ok",
+            organizationKey,
+            candidates: [
+                candidate("cr", "K07", [
+                    measure("m1", "Лицевая дуга", "A01"),
+                    measure("m2", "Тонометрия", "A02"),
+                    measure("m3", "Нет в прайсе", "X99"),
+                    measure("m4", "Нулевая услуга", "Z00", "indicated-diagnostics"),
+                ]),
+            ],
+        });
+
+    const org1 = run("organization1");
+    const org2 = run("organization2");
+    assert.equal(org1.oukr, 3);
+    assert.equal(org2.oukr, 3);
+    assert.equal(org1.matchedRequired, 1);
+    assert.equal(org2.matchedRequired, 1);
+    assert.equal(org1.appointmentOukrPercent, org2.appointmentOukrPercent);
+    assert.deepEqual(revenueValues(org1), { lost: 800, potential: 2100, actual: 1300 });
+    assert.deepEqual(revenueValues(org2), { lost: 0, potential: 4000, actual: 4000 });
+});
+
+test("financial metrics stay consistent across all page groupings", () => {
+    registerLostRevenueMetric();
+
+    const pages = [
+        ["../../../components/MetricCardsWrapper.tsx", "none", "visit"],
+        ["../../../app/doctors/page.tsx", "doctor", "visit"],
+        ["../../../app/specialties/page.tsx", "specialty", "visit"],
+        ["../../../app/nosologies/page.tsx", "nosology", "visit-mkb"],
+        ["../../../app/nosologies/[id]/page.tsx", "doctor-within-nosology", "visit-mkb"],
+        ["../../../app/appointments/AppointmentsPageInner.tsx", "visit", "visit"],
+    ];
+    for (const [file, groupBy, grain] of pages) {
+        const source = readFileSync(new URL(file, import.meta.url), "utf8");
+        assert.match(source, /pollOukrEnrichment\(/, file);
+        assert.match(source, /readOukrFields\(/, file);
+        assert.match(source, new RegExp(`groupBy: "${groupBy}",\\s*grain: "${grain}"`), file);
+        for (const metricId of REVENUE_METRICS) {
+            assert.match(source, new RegExp(`fields\\.${metricId}\\b`), file);
+        }
+    }
+    const enrichment = readFileSync(new URL("../client/oukrEnrichment.ts", import.meta.url), "utf8");
+    for (const name of ["METRIC_LOST_REVENUE", "METRIC_POTENTIAL_REVENUE", "METRIC_ACTUAL_REVENUE"]) {
+        assert.ok(enrichment.includes(`\${${name}}`), name);
+        assert.ok(enrichment.includes(`group.metrics[${name}]`), name);
+    }
+
+    const krByMkb = {
+        A: {
+            status: "ok",
+            candidates: [
+                candidate("cr-a", "A", [
+                    measure("a1", "Лицевая дуга", "A01"),
+                    measure("a2", "Тонометрия", "A02"),
+                ]),
+            ],
+        },
+        B: {
+            status: "ok",
+            candidates: [candidate("cr-b", "B", [measure("b1", "Нет в прайсе", "X99")])],
+        },
+        C: {
+            status: "ok",
+            candidates: [candidate("cr-c", "C", [measure("c1", "Лицевая дуга", "A01")])],
+        },
+    };
+    const visits = [
+        visit({ id: "p1", employeeId: "doc1", specialty: "Терапевт", mkbCodes: ["A", "C"] }),
+        visit({
+            id: "p2",
+            employeeId: "doc1",
+            specialty: "Терапевт",
+            mkbCodes: ["C"],
+            services: [visitService("s1", "A01", { name: "Лицевая дуга" })],
+        }),
+        visit({ id: "p3", employeeId: "doc1", specialty: "Терапевт", mkbCodes: ["B"] }),
+        visit({
+            id: "p4",
+            employeeId: "doc2",
+            specialty: "Хирург",
+            organizationKey: "organization2",
+            mkbCodes: ["A"],
+        }),
+        visit({ id: "p5", employeeId: "doc3", specialty: "Педиатр", mkbCodes: ["B"] }),
+    ];
+    const processed = new Map(visits.map((item) => [item.id, processVisit({ visit: item, krByMkb })]));
+
+    const results = {};
+    for (const [, groupBy, grain] of pages) {
+        const units = buildAggregateUnits(visits, {
+            grain,
+            lookupVisit: (visitId) => processed.get(visitId),
+            lookupVisitMkb: (visitId, mkbCode) =>
+                processed.get(visitId).diagnoses.find((item) => item.mkbCode === mkbCode),
+        });
+        const rows = aggregateAnalyticalUnits(units, { groupBy, metrics: REVENUE_METRICS, grain });
+        for (const row of rows) {
+            const { lost, potential, actual } = revenueValues(row);
+            if (potential == null) {
+                assert.equal(lost, null);
+                assert.equal(actual, null);
+            } else {
+                assert.equal(potential, actual + lost);
+            }
+        }
+        results[groupBy] = rows;
+    }
+
+    const total = revenueValues(results.none[0]);
+    assert.deepEqual(total, { lost: 6100, potential: 7400, actual: 1300 });
+    const sumOf = (rows) => ({
+        lost: rows.reduce((sum, row) => sum + (row.metrics[METRIC_LOST_REVENUE] ?? 0), 0),
+        potential: rows.reduce((sum, row) => sum + (row.metrics[METRIC_POTENTIAL_REVENUE] ?? 0), 0),
+        actual: rows.reduce((sum, row) => sum + (row.metrics[METRIC_ACTUAL_REVENUE] ?? 0), 0),
+    });
+    for (const groupBy of ["doctor", "specialty", "visit"]) {
+        assert.deepEqual(sumOf(results[groupBy]), total, groupBy);
+    }
+    for (const row of results.nosology) {
+        const doctors = results["doctor-within-nosology"].filter(
+            (item) => item.labels.mkbCode === row.labels.mkbCode
+        );
+        assert.deepEqual(sumOf(doctors), sumOf([row]), row.key);
+    }
+
+    const find = (groupBy, key) => revenueValues(results[groupBy].find((row) => row.key === key));
+    assert.deepEqual(find("doctor", "doc3"), { lost: null, potential: null, actual: null });
+    assert.deepEqual(find("visit", "p2"), { lost: 0, potential: 1300, actual: 1300 });
+    assert.deepEqual(find("visit", "p4"), { lost: 4000, potential: 4000, actual: 0 });
+    assert.deepEqual(find("nosology", "B"), { lost: null, potential: null, actual: null });
 });

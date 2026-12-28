@@ -5,14 +5,16 @@ import {
 } from "../finance/organizationPriceCatalog.js";
 
 /**
- * KR revenue of required measures, priced from the clinic catalog.
+ * KR revenue of required measures available in the clinic catalog.
  *
- * potentialRevenue — all required measures.
- * actualRevenue — assigned required measures.
- * lostRevenue — unassigned required measures.
+ * potentialRevenue — all available required measures.
+ * actualRevenue — assigned available required measures.
+ * lostRevenue — unassigned available required measures.
  *
+ * Measures absent from the catalog are excluded and do not affect completeness.
  * Unknown prices are not treated as zero. Discounts and visit-line prices are ignored.
- * A calculated 0 means either no measures in scope, or every known price is 0.
+ * A calculated 0 means every known contribution is 0 (e.g. all available measures
+ * are assigned for lostRevenue). No calculated contributions yields null.
  */
 
 export const METRIC_LOST_REVENUE = "lostRevenue";
@@ -35,8 +37,9 @@ export const LOST_REVENUE_HINT =
  *   status: "complete" | "partial-prices" | "partial-kr" | "missing-kr" | "pending" | "error" | "empty",
  * }} LostRevenueCompleteness
  *
- * `unassigned` is the in-scope measure count for the metric:
+ * `unassigned` is the in-scope count of measures present in the catalog:
  * lost — unassigned required, actual — assigned required, potential — all required.
+ * `noMatch` counts measures excluded because they are absent from the catalog.
  */
 
 /**
@@ -114,10 +117,24 @@ export function emptyLostRevenueCompleteness(processStatus) {
     };
 }
 
+/**
+ * @typedef {{
+ *   count: number,
+ *   priced: number,
+ *   calculated: number,
+ *   noMatch: number,
+ *   priceConflict: number,
+ *   invalidPrice: number,
+ *   knownSum: number,
+ * }} RevenueBucket
+ */
+
+/** @returns {RevenueBucket} */
 function emptyRevenueBucket() {
     return {
         count: 0,
         priced: 0,
+        calculated: 0,
         noMatch: 0,
         priceConflict: 0,
         invalidPrice: 0,
@@ -126,23 +143,41 @@ function emptyRevenueBucket() {
 }
 
 /**
- * @param {{ count: number, priced: number, noMatch: number, priceConflict: number, invalidPrice: number, knownSum: number }} bucket
+ * @param {{ status: string, price: number | null }} lookup
+ */
+function hasKnownPrice(lookup) {
+    return isKnownCatalogPriceStatus(lookup.status) && isFiniteNumber(lookup.price);
+}
+
+/**
+ * @param {RevenueBucket} bucket
  * @param {{ status: string, price: number | null }} lookup
  */
 function addPricedMeasure(bucket, lookup) {
     bucket.count += 1;
-    if (isKnownCatalogPriceStatus(lookup.status) && isFiniteNumber(lookup.price)) {
+    if (hasKnownPrice(lookup)) {
         bucket.priced += 1;
-        bucket.knownSum += lookup.price;
+        bucket.calculated += 1;
+        bucket.knownSum += /** @type {number} */ (lookup.price);
         return;
     }
     if (lookup.status === PRICE_STATUS.AMBIGUOUS) bucket.priceConflict += 1;
-    else if (lookup.status === PRICE_STATUS.MISSING_PRICE) bucket.invalidPrice += 1;
-    else bucket.noMatch += 1;
+    else bucket.invalidPrice += 1;
 }
 
 /**
- * @param {{ count: number, priced: number, noMatch: number, priceConflict: number, invalidPrice: number, knownSum: number }} bucket
+ * Available measure on the opposite assignment side: a known price contributes 0.
+ * An unknown price contributes nothing and leaves this metric's completeness intact.
+ *
+ * @param {RevenueBucket} bucket
+ * @param {{ status: string, price: number | null }} lookup
+ */
+function addZeroContribution(bucket, lookup) {
+    if (hasKnownPrice(lookup)) bucket.calculated += 1;
+}
+
+/**
+ * @param {RevenueBucket} bucket
  * @param {boolean} krPartial
  * @returns {KrRevenueMetricResult}
  */
@@ -157,19 +192,13 @@ function finishRevenueBucket(bucket, krPartial) {
           : "partial-prices";
 
     /** @type {number | null} */
-    let value = null;
-    if (bucket.count === 0) {
-        value = 0;
-    } else if (bucket.priced > 0) {
-        value = roundMoney(bucket.knownSum);
-    } else {
-        value = null;
-    }
+    const knownSum = bucket.calculated > 0 ? roundMoney(bucket.knownSum) : null;
+    const value = knownSum === 0 && !complete ? null : knownSum;
 
     return {
         value,
         completeness: {
-            knownSum: bucket.priced > 0 || bucket.count === 0 ? roundMoney(bucket.knownSum) : null,
+            knownSum,
             unassigned: bucket.count,
             priced: bucket.priced,
             noMatch: bucket.noMatch,
@@ -217,9 +246,19 @@ export function computeKrRevenueFromMeasures(measures, organizationKey, options 
         if (!measure || measure.section !== "required-diagnostics") continue;
 
         const lookup = lookupMeasureCatalogPrice(measure, organizationKey);
+        const assigned = Boolean(measure.matchedVisitServiceId);
+        const inScope = assigned ? actual : lost;
+        const opposite = assigned ? lost : actual;
+
+        if (lookup.status === PRICE_STATUS.NO_MATCH) {
+            potential.noMatch += 1;
+            inScope.noMatch += 1;
+            continue;
+        }
+
         addPricedMeasure(potential, lookup);
-        if (measure.matchedVisitServiceId) addPricedMeasure(actual, lookup);
-        else addPricedMeasure(lost, lookup);
+        addPricedMeasure(inScope, lookup);
+        addZeroContribution(opposite, lookup);
     }
 
     return {
@@ -365,8 +404,9 @@ function readRevenueCompleteness(unit, field) {
 
 /**
  * A unit is a finished KR-revenue calculation only when KR is available
- * and every in-scope required measure has a known price.
+ * and every in-scope available required measure has a known price.
  * Numeric 0 with incomplete coverage is not treated as a reliable zero.
+ * A complete unit without calculated contributions is excluded and stays complete.
  *
  * @param {unknown} unit
  * @param {number | null | undefined} value
@@ -374,11 +414,14 @@ function readRevenueCompleteness(unit, field) {
  * @returns {boolean}
  */
 function isLostRevenueUnitComplete(unit, value, completenessField = "lostRevenueCompleteness") {
-    if (!isFiniteNumber(value)) return false;
-
     const completeness = readRevenueCompleteness(unit, completenessField);
     if (completeness) {
         if (completeness.complete !== true) return false;
+        if (!isFiniteNumber(value)) {
+            if (isFiniteNumber(completeness.knownSum) || (completeness.priced ?? 0) > 0) {
+                return false;
+            }
+        }
         if (
             completeness.krStatus &&
             completeness.krStatus !== "ready" &&
@@ -395,6 +438,8 @@ function isLostRevenueUnitComplete(unit, value, completenessField = "lostRevenue
         return true;
     }
 
+    if (!isFiniteNumber(value)) return false;
+
     const status =
         unit &&
         typeof unit === "object" &&
@@ -410,6 +455,7 @@ function isLostRevenueUnitComplete(unit, value, completenessField = "lostRevenue
  *
  * Known positive amounts stay visible even when coverage is incomplete.
  * A zero total is returned only when every unit is a complete calculation.
+ * Units excluded for lack of catalog services do not break a zero total.
  * Unknown cost, unavailable KR, or an incomplete numeric 0 yields null.
  * No calculated values yields null. Pending / loading status is unchanged
  * by this aggregator and remains the caller's coverage status.
