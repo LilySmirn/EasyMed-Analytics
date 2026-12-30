@@ -2,6 +2,12 @@ import {
     resolveOrganizationKeysFromBranch,
     selectAnalyticalVisits,
 } from "@/lib/analytics/filters";
+import {
+    computeVisitCountGroups,
+    indexVisitCountGroups,
+    readVisitCount,
+} from "@/lib/analytics/service/visitCountEnrichment";
+import { normalizeMkbCode } from "@/lib/clinicalRecommendations/normalizeText.js";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
 import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
 import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
@@ -41,7 +47,30 @@ export type NosologiesQuery = {
     dateTo?: string | null;
     from?: string | null;
     to?: string | null;
+    nosology?: string | null;
+    mkb?: string | null;
+    mkbCode?: string | null;
 };
+
+function visitCountFilter(query: NosologiesQuery) {
+    return {
+        branch: query.branch,
+        specialty: query.specialty,
+        type: query.type,
+        doctor: query.doctor,
+        dateFrom: query.dateFrom ?? query.from,
+        dateTo: query.dateTo ?? query.to,
+        from: query.from,
+        to: query.to,
+        nosology: query.nosology,
+        mkb: query.mkb,
+        mkbCode: query.mkbCode,
+    };
+}
+
+function canonicalMkbCode(code: string): string {
+    return normalizeMkbCode(code) || code.trim();
+}
 
 export type NosologyNameDiscrepancy = {
     code: string;
@@ -115,7 +144,7 @@ function collectFilteredVisits(
 function uniqueCodesForVisit(rows: ExcelVisitMkb[]): string[] {
     const codes = new Set<string>();
     for (const row of rows) {
-        const code = row.codeMkb.trim();
+        const code = canonicalMkbCode(row.codeMkb);
         if (code) {
             codes.add(code);
         }
@@ -133,6 +162,15 @@ export async function queryExcelNosologies(
 ): Promise<ExcelNosologyListItem[]> {
     const dataset = await getExcelDataset();
     const visits = collectFilteredVisits(query, dataset);
+    const groups = await computeVisitCountGroups({
+        filter: visitCountFilter(query),
+        groupBy: "nosology",
+        grain: "visit-mkb",
+    });
+    const byCode = indexVisitCountGroups(groups, (group) => [
+        group.key,
+        group.labels.mkbCode ?? "",
+    ]);
     const aggregates = new Map<string, CodeAgg>();
 
     for (const visit of visits) {
@@ -142,7 +180,7 @@ export async function queryExcelNosologies(
         // Count name frequencies from all non-empty name rows for this visit.
         const nameFrequencyForVisit = new Map<string, Map<string, number>>();
         for (const row of mkbRows) {
-            const code = row.codeMkb.trim();
+            const code = canonicalMkbCode(row.codeMkb);
             const name = row.nameMkb.trim();
             if (!code || !name) continue;
             const bucket = nameFrequencyForVisit.get(code) ?? new Map<string, number>();
@@ -184,16 +222,19 @@ export async function queryExcelNosologies(
         }
     }
 
-    return Array.from(aggregates.values())
-        .map((agg) => {
-            const diagnosisName = chooseMostFrequentName(agg.nameCounts);
+    return groups
+        .map((group) => {
+            const code = canonicalMkbCode(group.labels.mkbCode || group.key || "");
+            const agg = aggregates.get(code);
+            const diagnosisName = chooseMostFrequentName(agg?.nameCounts ?? new Map());
+            const displayCode = (group.labels.mkbCode || code).trim() || code;
             return {
-                id: agg.code,
-                code: agg.code,
-                name: formatNosologyDisplayName(agg.code, diagnosisName),
-                appointments: agg.visitIds.size,
-                primaryAppointments: agg.primaryVisitIds.size,
-                repeatAppointments: agg.repeatedVisitIds.size,
+                id: displayCode,
+                code: displayCode,
+                name: formatNosologyDisplayName(displayCode, diagnosisName),
+                appointments: readVisitCount(byCode.get(code) ?? group),
+                primaryAppointments: agg?.primaryVisitIds.size ?? 0,
+                repeatAppointments: agg?.repeatedVisitIds.size ?? 0,
             };
         })
         .sort((left, right) => {
@@ -216,36 +257,39 @@ export async function queryExcelNosologyDoctors(
     if (!code) return [];
 
     const dataset = await getExcelDataset();
-    const visits = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), {
-        ...query,
-        nosology: code,
-    }).visits;
-    const countsByEmployee = new Map<string, number>();
-
-    for (const visit of visits) {
-        countsByEmployee.set(
-            visit.employeeId,
-            (countsByEmployee.get(visit.employeeId) ?? 0) + 1
-        );
-    }
+    const groups = await computeVisitCountGroups({
+        filter: visitCountFilter(query),
+        context: { nosologyCode: code },
+        groupBy: "doctor-within-nosology",
+        grain: "visit-mkb",
+    });
 
     const result: ExcelNosologyDoctorListItem[] = [];
 
-    Array.from(countsByEmployee.entries()).forEach(([employeeId, diagnosesCount]) => {
-        const employee = dataset.employeesById.get(employeeId);
-        if (!employee) return;
+    for (const group of groups) {
+        const employeeId = (
+            group.labels.doctorId ||
+            String(group.key || "").split("||")[1] ||
+            ""
+        ).trim();
+        if (!employeeId) continue;
 
+        const employee = dataset.employeesById.get(employeeId);
+        const organizationKey = (employee?.organizationKey ??
+            "organization1") as OrganizationKey;
         result.push({
-            id: employee.id,
-            sourceId: employee.sourceId,
-            position: employee.position,
-            label: formatEmployeeLabel(employee.position, employee.sourceId),
-            organizationId: employee.organizationId,
-            organizationKey: employee.organizationKey,
-            organizationLabel: ORGANIZATION_META[employee.organizationKey].organizationLabel,
-            diagnosesCount,
+            id: employee?.id ?? employeeId,
+            sourceId: employee?.sourceId ?? employeeId,
+            position: employee?.position ?? "",
+            label: employee
+                ? formatEmployeeLabel(employee.position, employee.sourceId)
+                : employeeId,
+            organizationId: employee?.organizationId ?? organizationKey,
+            organizationKey,
+            organizationLabel: ORGANIZATION_META[organizationKey].organizationLabel,
+            diagnosesCount: readVisitCount(group),
         });
-    });
+    }
 
     return result.sort((left, right) => {
         if (right.diagnosesCount !== left.diagnosesCount) {

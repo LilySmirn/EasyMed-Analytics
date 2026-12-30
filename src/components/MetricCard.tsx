@@ -6,6 +6,7 @@ import { ProgressBar } from "./ProgressBar";
 import { MetricFilter } from "./MetricFilter";
 import type { MetricCardData } from "@/app/types/MetricTypes";
 import { Tooltip } from "@/components/Tooltip";
+import { CellLoadingSpinner } from "@/components/CellLoadingSpinner";
 
 type MetricCardProps = {
     cardData: MetricCardData;
@@ -22,6 +23,7 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
         unit,
         description,
         factDisplay,
+        factPending,
         factHint,
         planDisplay,
     } = cardData;
@@ -38,14 +40,24 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
     const shouldReserveSpaceBeforeFilters =
         centralValueOnly && total == null && factDisplay == null && planDisplay == null;
 
-    const lflLabel =
-        lflMetric?.displayValue != null
-            ? `${lflMetric.label} ${lflMetric.displayValue}`
-            : lflMetric
-              ? `${lflMetric.label} ${
-                    lflMetric.value > 0 ? `+${lflMetric.value}` : `${lflMetric.value}`
-                }%`
-              : "";
+    const lflPending = Boolean(lflMetric?.pending);
+    const lflLabel = lflPending
+        ? (
+              <span className="inline-flex items-center gap-1.5">
+                  <span>{lflMetric?.label}</span>
+                  <CellLoadingSpinner
+                      title="Расчёт LFL…"
+                      className="w-auto min-w-[1.25em] overflow-visible"
+                  />
+              </span>
+          )
+        : lflMetric?.displayValue != null
+          ? `${lflMetric.label} ${lflMetric.displayValue}`
+          : lflMetric
+            ? `${lflMetric.label} ${
+                  lflMetric.value > 0 ? `+${lflMetric.value}` : `${lflMetric.value}`
+              }%`
+            : "";
 
     return (
         <Card className="w-full h-full p-[1.2rem] flex flex-col">
@@ -83,6 +95,7 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                         centralValueOnly={centralValueOnly}
                         unit={unit}
                         factDisplay={factDisplay}
+                        factPending={factPending}
                         factHint={factHint}
                         planDisplay={planDisplay}
                     />
@@ -145,6 +158,7 @@ export function MetricCard({ cardData, isLoading }: MetricCardProps) {
                                     variant={leftFilter.variant}
                                     countDisplay={leftFilter.countDisplay}
                                     missing={leftFilter.missing}
+                                    pending={leftFilter.pending}
                                     align="left"
                                 />
                             )}

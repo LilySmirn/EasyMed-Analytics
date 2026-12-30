@@ -1,4 +1,9 @@
 import { selectAnalyticalVisits } from "@/lib/analytics/filters";
+import {
+    computeVisitCountGroups,
+    indexVisitCountGroups,
+    readVisitCount,
+} from "@/lib/analytics/service/visitCountEnrichment";
 import { getExcelDataset } from "@/lib/excelDataset/cache";
 import { formatEmployeeLabel } from "@/lib/excelDataset/filterUtils";
 import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
@@ -39,7 +44,26 @@ export type EmployeesQuery = {
     dateTo?: string | null;
     from?: string | null;
     to?: string | null;
+    nosology?: string | null;
+    mkb?: string | null;
+    mkbCode?: string | null;
 };
+
+function visitCountFilter(query: EmployeesQuery) {
+    return {
+        branch: query.branch,
+        specialty: query.specialty,
+        type: query.type,
+        doctor: query.doctor,
+        dateFrom: query.dateFrom ?? query.from,
+        dateTo: query.dateTo ?? query.to,
+        from: query.from,
+        to: query.to,
+        nosology: query.nosology,
+        mkb: query.mkb,
+        mkbCode: query.mkbCode,
+    };
+}
 
 /**
  * Doctor catalog / analytics for excel mode.
@@ -52,48 +76,68 @@ export async function queryExcelEmployees(
 ): Promise<ExcelEmployeeListItem[]> {
     const dataset = await getExcelDataset();
     const selected = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), query).visits;
+    const groups = await computeVisitCountGroups({
+        filter: visitCountFilter(query),
+        groupBy: "doctor",
+        grain: "visit",
+    });
+    const byDoctor = indexVisitCountGroups(groups, (group) => [
+        group.labels.doctorId ?? "",
+        group.key,
+    ]);
 
-    const byEmployee = new Map<
-        string,
-        { visitCount: number; primaryCount: number; repeatedCount: number }
-    >();
+    const typeCounts = new Map<string, { primaryCount: number; repeatedCount: number }>();
+    const sampleVisitByEmployee = new Map<string, (typeof selected)[number]>();
 
     for (const visit of selected) {
-        const employeeId = visit.employeeId;
-        if (!employeeId) continue;
-        const bucket = byEmployee.get(employeeId) ?? {
-            visitCount: 0,
+        const employeeId = visit.employeeId || "unknown";
+        const bucket = typeCounts.get(employeeId) ?? {
             primaryCount: 0,
             repeatedCount: 0,
         };
-        bucket.visitCount += 1;
         if (visit.type === "primary") {
             bucket.primaryCount += 1;
         } else if (visit.type === "repeated" || visit.type === "repeat") {
             bucket.repeatedCount += 1;
         }
-        byEmployee.set(employeeId, bucket);
+        typeCounts.set(employeeId, bucket);
+        if (!sampleVisitByEmployee.has(employeeId)) {
+            sampleVisitByEmployee.set(employeeId, visit);
+        }
     }
 
     const result: ExcelEmployeeListItem[] = [];
 
-    Array.from(byEmployee.entries()).forEach(([employeeId, counts]) => {
+    for (const group of groups) {
+        const employeeId = (group.labels.doctorId || group.key || "").trim();
+        if (!employeeId) continue;
+
         const employee = dataset.employeesById.get(employeeId);
-        if (!employee) return;
+        const sample = sampleVisitByEmployee.get(employeeId);
+        const organizationKey = (employee?.organizationKey ??
+            sample?.organizationKey ??
+            "organization1") as OrganizationKey;
+        const counts = typeCounts.get(employeeId) ?? {
+            primaryCount: 0,
+            repeatedCount: 0,
+        };
 
         result.push({
-            id: employee.id,
-            sourceId: employee.sourceId,
-            position: employee.position,
-            label: formatEmployeeLabel(employee.position, employee.sourceId),
-            organizationId: employee.organizationId,
-            organizationKey: employee.organizationKey,
-            organizationLabel: ORGANIZATION_META[employee.organizationKey].organizationLabel,
-            visitCount: counts.visitCount,
+            id: employee?.id ?? employeeId,
+            sourceId: employee?.sourceId ?? employeeId,
+            position: employee?.position ?? "",
+            label: employee
+                ? formatEmployeeLabel(employee.position, employee.sourceId)
+                : employeeId,
+            organizationId:
+                employee?.organizationId ?? sample?.organizationId ?? organizationKey,
+            organizationKey,
+            organizationLabel: ORGANIZATION_META[organizationKey].organizationLabel,
+            visitCount: readVisitCount(byDoctor.get(employeeId) ?? group),
             primaryCount: counts.primaryCount,
             repeatedCount: counts.repeatedCount,
         });
-    });
+    }
 
     return result.sort((left, right) => {
         if (right.visitCount !== left.visitCount) {
@@ -116,22 +160,21 @@ export async function queryExcelEmployees(
 export async function queryExcelSpecialties(
     query: EmployeesQuery = {}
 ): Promise<ExcelSpecialtyListItem[]> {
-    const dataset = await getExcelDataset();
-    const selected = selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset), query).visits;
-    const counts = new Map<string, number>();
+    const groups = await computeVisitCountGroups({
+        filter: visitCountFilter(query),
+        groupBy: "specialty",
+        grain: "visit",
+    });
 
-    for (const visit of selected) {
-        const position = (visit.specialty ?? "").trim();
-        if (!position) continue;
-        counts.set(position, (counts.get(position) ?? 0) + 1);
-    }
-
-    return Array.from(counts.entries())
-        .map(([name, appointments]) => ({
-            id: name,
-            name,
-            appointments,
-        }))
+    return groups
+        .map((group) => {
+            const name = (group.labels.specialty || group.key || "").trim() || "unknown";
+            return {
+                id: name,
+                name,
+                appointments: readVisitCount(group),
+            };
+        })
         .sort((left, right) => {
             if (right.appointments !== left.appointments) {
                 return right.appointments - left.appointments;

@@ -152,6 +152,8 @@ export type ExcelHomeMetricsResponse = {
     source: "excel";
     totals: HomeMetricTotals;
     previousTotals: HomeMetricTotals | null;
+    avgAssignmentsPerVisit: number | null;
+    previousAvgAssignmentsPerVisit: number | null;
     currentPeriod: { from: string; to: string } | null;
     previousPeriod: { from: string; to: string } | null;
     lfl: Record<string, HomeLflMetric>;

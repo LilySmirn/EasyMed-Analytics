@@ -10,6 +10,8 @@ export type Metric = {
     polarity?: MetricPolarity;
     /** Tooltip / hint text (e.g. LFL comparison details). */
     hint?: string;
+    /** True while this metric is still being calculated. */
+    pending?: boolean;
 };
 
 // Для фильтров
@@ -21,6 +23,8 @@ export type MetricFilterData = {
     variant?: ProgressBarVariant;
     /** When true, render a dash instead of a percentage. */
     missing?: boolean;
+    /** True while this filter value is still being calculated. */
+    pending?: boolean;
 };
 
 export type MetricCardData = {
@@ -40,6 +44,8 @@ export type MetricCardData = {
      * When set together with planDisplay, replaces the fact%/plan number row.
      */
     factDisplay?: string;
+    /** True while the fact value of this card is still being calculated. */
+    factPending?: boolean;
     /** Tooltip for the fact value (incomplete OUKR coverage, etc.). */
     factHint?: string;
     /** Plan-side label; use "—" when plan is unavailable. */

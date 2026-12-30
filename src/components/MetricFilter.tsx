@@ -1,6 +1,7 @@
 import { BarChart } from "lucide-react";
 import type { MetricFilterData } from "@/app/types/MetricTypes";
 import { formatLflPercentLabel } from "@/utils/formatLflPercent";
+import { CellLoadingSpinner } from "@/components/CellLoadingSpinner";
 
 type MetricFilterProps = {
     title: string;
@@ -10,6 +11,7 @@ type MetricFilterProps = {
     align?: "left" | "right";
     variant?: MetricFilterData["variant"];
     missing?: boolean;
+    pending?: boolean;
 };
 
 // ✅ Явный тип без undefined
@@ -31,6 +33,7 @@ export function MetricFilter({
                                  align = "left",
                                  variant = "default", // default безопасно
                                  missing = false,
+                                 pending = false,
                              }: MetricFilterProps) {
     // fallback на default, если variant undefined
     const valueColor = valueColorClasses[(variant ?? "default") as VariantKey];
@@ -60,7 +63,14 @@ export function MetricFilter({
                 <span className="font-medium text-[0.8rem] text-gray-900 dark:text-gray-100">{title}</span>
                 <div className={`flex items-center gap-[0.45rem] mt-[0.225rem] text-[0.8rem] ${valueColor}`}>
                     <BarChart className="w-[0.9rem] h-[0.9rem]" />
-                    <span>{valueText}</span>
+                    {pending ? (
+                        <CellLoadingSpinner
+                            title="Расчёт LFL…"
+                            className="w-auto min-w-[1.25em] overflow-visible"
+                        />
+                    ) : (
+                        <span>{valueText}</span>
+                    )}
                 </div>
             </div>
         </div>

@@ -1,12 +1,23 @@
-import { selectAnalyticalVisits } from "@/lib/analytics/filters";
+import { resolveOrganizationKeysFromBranch, selectAnalyticalVisits } from "@/lib/analytics/filters";
+import {
+    computeVisitCountGroups,
+    readSelectionVisitCount,
+} from "@/lib/analytics/service/visitCountEnrichment";
 import { getDataPeriodFromDataset, getExcelDataset } from "@/lib/excelDataset/cache";
+import { mapExcelVisitsToFilterable } from "@/lib/excelDataset/mapFilterableVisits";
 import {
     MISSING_DATA_HINT,
+    ORGANIZATION_META,
+    type ExcelDataset,
     type ExcelVisit,
     type OrganizationKey,
 } from "@/lib/excelDataset/types";
 import { isPeriodFullyInsideCoverage } from "@/utils/calendarDate";
 import { LOST_REVENUE_HINT } from "@/lib/analytics/formulas/lostRevenue.js";
+import {
+    computeAssignmentMetricGroups,
+    readAssignmentFields,
+} from "@/lib/analytics/service/assignmentEnrichment";
 
 export type HomeMetricsQuery = {
     branch?: string | null;
@@ -17,7 +28,54 @@ export type HomeMetricsQuery = {
     dateTo?: string | null;
     from?: string | null;
     to?: string | null;
+    nosology?: string | null;
+    mkb?: string | null;
+    mkbCode?: string | null;
 };
+
+function visitCountFilter(query: HomeMetricsQuery) {
+    return {
+        branch: query.branch,
+        specialty: query.specialty,
+        type: query.type,
+        doctor: query.doctor,
+        dateFrom: query.dateFrom ?? query.from,
+        dateTo: query.dateTo ?? query.to,
+        from: query.from,
+        to: query.to,
+        nosology: query.nosology,
+        mkb: query.mkb,
+        mkbCode: query.mkbCode,
+    };
+}
+
+async function queryHomeVisitCount(query: HomeMetricsQuery): Promise<number> {
+    const groups = await computeVisitCountGroups({
+        filter: visitCountFilter(query),
+        groupBy: "none",
+        grain: "visit",
+    });
+    return readSelectionVisitCount(groups);
+}
+
+async function queryHomeAvgAssignmentsPerVisit(
+    query: HomeMetricsQuery
+): Promise<number | null> {
+    const groups = await computeAssignmentMetricGroups({
+        filter: visitCountFilter(query),
+        groupBy: "none",
+        grain: "visit",
+    });
+    return readAssignmentFields(groups[0] ?? null).avgAssignmentsPerVisit;
+}
+
+function applyVisitCount(totals: HomeMetricTotals, visitCount: number): HomeMetricTotals {
+    return {
+        ...totals,
+        visits: visitCount,
+        averageCheck: visitCount > 0 ? totals.revenue / visitCount : null,
+    };
+}
 
 export type HomeMetricTotals = {
     visits: number;
@@ -56,11 +114,14 @@ export type HomeLflByCard = {
     Выручка: HomeLflMetric;
     "Повторные приёмы": HomeLflMetric;
     "Потерянная выручка"?: HomeLflMetric;
+    "Ср. назначаемость на прием"?: HomeLflMetric;
 };
 
 export type ExcelHomeMetricsResult = {
     totals: HomeMetricTotals;
     previousTotals: HomeMetricTotals | null;
+    avgAssignmentsPerVisit: number | null;
+    previousAvgAssignmentsPerVisit: number | null;
     currentPeriod: { from: string; to: string } | null;
     previousPeriod: { from: string; to: string } | null;
     lfl: HomeLflByCard;
@@ -94,12 +155,14 @@ export const HOME_AVAILABLE_CARD_TITLES = [
      * (sum of visit-level potential KR revenue from known catalog prices).
      */
     "Потенциальная выручка",
-] as const;
-
-export const HOME_UNAVAILABLE_CARD_TITLES = [
-    "Выполняемость",
+    /**
+     * Existing visit-level assignment metric: arithmetic mean of registered
+     * assignment counts per visit (visits without assignments contribute 0).
+     */
     "Ср. назначаемость на прием",
 ] as const;
+
+export const HOME_UNAVAILABLE_CARD_TITLES = ["Выполняемость"] as const;
 
 const HOME_DESCRIPTIONS: Record<string, string> = {
     Приёмы: "Количество проведённых приёмов за выбранный период.",
@@ -110,7 +173,8 @@ const HOME_DESCRIPTIONS: Record<string, string> = {
     "Соблюдение ОУКР":
         "Средняя назначаемость ОУКР по индивидуальным приёмам целиком (не отношение сумм).",
     Выполняемость: MISSING_DATA_HINT,
-    "Ср. назначаемость на прием": MISSING_DATA_HINT,
+    "Ср. назначаемость на прием":
+        "Среднее количество зарегистрированных назначений на один приём. Приёмы без назначений учитываются как 0.",
     "Потерянная выручка": LOST_REVENUE_HINT,
     "Потенциальная выручка":
         "Стоимость всех обязательных мероприятий КР, рассчитанная по известным ценам прайса клиники. Мероприятия без однозначно определённой стоимости не включены",
@@ -138,14 +202,12 @@ function aggregateVisits(visits: ExcelVisit[]): HomeMetricTotals {
         }
     }
 
-    const visitsCount = visits.length;
-
     return {
-        visits: visitsCount,
+        visits: 0,
         primaryVisits,
         repeatedVisits,
         revenue,
-        averageCheck: visitsCount > 0 ? revenue / visitsCount : null,
+        averageCheck: null,
     };
 }
 
@@ -339,7 +401,9 @@ function buildLflByCard(
             currentPeriod,
             previousPeriod
         ),
-        Выручка: buildLflMetric(current.revenue, previous.revenue, currentPeriod, previousPeriod),
+        // Card "Выручка" is actual KR revenue, not visit.totalPrice — LFL is filled
+        // on the client from the same actualRevenue metric for both periods.
+        Выручка: unavailable,
         "Повторные приёмы": buildLflMetric(
             current.repeatedVisits,
             previous.repeatedVisits,
@@ -351,19 +415,14 @@ function buildLflByCard(
 
 /**
  * Filters analytical visits with the shared analytics/filters selector.
- * Aggregation is visit-scoped (one row per visit) — diagnoses/services cannot double-count.
+ * Includes specialty and MKB codes so home metrics use the same membership as other pages.
  */
 export function filterVisitsForHomeMetrics(
     visits: ExcelVisit[],
-    employeesById: Map<string, { position: string }>,
+    dataset: ExcelDataset,
     query: HomeMetricsQuery
 ): ExcelVisit[] {
-    const filterable = visits.map((visit) => ({
-        ...visit,
-        visitType: visit.type,
-        specialty: employeesById.get(visit.employeeId)?.position ?? null,
-    }));
-    return selectAnalyticalVisits(filterable, query).visits;
+    return selectAnalyticalVisits(mapExcelVisitsToFilterable(dataset, visits), query).visits;
 }
 
 export async function queryExcelHomeMetrics(
@@ -376,24 +435,41 @@ export async function queryExcelHomeMetrics(
             ? { from: dataPeriod.from, to: dataPeriod.to }
             : null;
 
-    const byOrganization: HomeMetricsByOrganization[] = dataset.organizations.map((org) => {
-        const filtered = filterVisitsForHomeMetrics(org.visits, dataset.employeesById, query);
-        return {
+    const selectedOrganizationKeys = resolveOrganizationKeysFromBranch(query.branch);
+    const byOrganization: HomeMetricsByOrganization[] = [];
+
+    for (const org of dataset.organizations) {
+        const filtered = filterVisitsForHomeMetrics(org.visits, dataset, query);
+        const orgAllowed =
+            !selectedOrganizationKeys ||
+            selectedOrganizationKeys.includes(org.organizationKey);
+        const visitCount = orgAllowed
+            ? await queryHomeVisitCount({
+                  ...query,
+                  branch: ORGANIZATION_META[org.organizationKey].branchValue,
+              })
+            : 0;
+        byOrganization.push({
             organizationKey: org.organizationKey,
-            ...aggregateVisits(filtered),
-        };
-    });
+            ...applyVisitCount(aggregateVisits(filtered), visitCount),
+        });
+    }
 
     const allFiltered = filterVisitsForHomeMetrics(
         dataset.organizations.flatMap((org) => org.visits),
-        dataset.employeesById,
+        dataset,
         query
     );
-    const totals = aggregateVisits(allFiltered);
+    const totals = applyVisitCount(
+        aggregateVisits(allFiltered),
+        await queryHomeVisitCount(query)
+    );
+    const avgAssignmentsPerVisit = await queryHomeAvgAssignmentsPerVisit(query);
 
     const currentPeriod = resolveQueryPeriod(query);
     let previousPeriod: { from: string; to: string } | null = null;
     let previousTotals: HomeMetricTotals | null = null;
+    let previousAvgAssignmentsPerVisit: number | null = null;
     let lflUnavailable: HomeLflMetric = buildUnavailableLfl(
         "missing_current_period",
         "Не задан текущий период для расчёта LFL."
@@ -413,18 +489,24 @@ export async function queryExcelHomeMetrics(
                 previousPeriod
             );
         } else {
+            const previousQuery = {
+                ...query,
+                dateFrom: previousPeriod.from,
+                dateTo: previousPeriod.to,
+                from: previousPeriod.from,
+                to: previousPeriod.to,
+            };
             const previousFiltered = filterVisitsForHomeMetrics(
                 dataset.organizations.flatMap((org) => org.visits),
-                dataset.employeesById,
-                {
-                    ...query,
-                    dateFrom: previousPeriod.from,
-                    dateTo: previousPeriod.to,
-                    from: previousPeriod.from,
-                    to: previousPeriod.to,
-                }
+                dataset,
+                previousQuery
             );
-            previousTotals = aggregateVisits(previousFiltered);
+            previousTotals = applyVisitCount(
+                aggregateVisits(previousFiltered),
+                await queryHomeVisitCount(previousQuery)
+            );
+            previousAvgAssignmentsPerVisit =
+                await queryHomeAvgAssignmentsPerVisit(previousQuery);
             lflUnavailable = buildUnavailableLfl(
                 "previous_value_zero_or_missing",
                 "Предыдущее значение показателя отсутствует или равно нулю.",
@@ -439,9 +521,22 @@ export async function queryExcelHomeMetrics(
             ? buildLflByCard(totals, previousTotals, currentPeriod, previousPeriod, lflUnavailable)
             : buildLflByCard(totals, null, currentPeriod, previousPeriod, lflUnavailable);
 
+    if (previousTotals && currentPeriod && previousPeriod) {
+        lfl["Ср. назначаемость на прием"] = buildLflMetric(
+            avgAssignmentsPerVisit,
+            previousAvgAssignmentsPerVisit,
+            currentPeriod,
+            previousPeriod
+        );
+    } else {
+        lfl["Ср. назначаемость на прием"] = lflUnavailable;
+    }
+
     return {
         totals,
         previousTotals,
+        avgAssignmentsPerVisit,
+        previousAvgAssignmentsPerVisit,
         currentPeriod,
         previousPeriod,
         lfl,

@@ -2,6 +2,7 @@ import type { MetricCardConfig } from "@/app/metric-config/metricCardConfig";
 import type { MetricCardData, Metric, MetricFilterData } from "@/app/types/MetricTypes";
 import { MISSING_DATA_HINT, MISSING_DATA_LABEL } from "@/lib/excelDataset/types";
 import { formatMoney } from "@/lib/excelDataset/format";
+import { formatDisplayNumber } from "@/lib/analytics/formulas/formatDisplayPercent.js";
 import type { HomeLflMetric } from "@/lib/dataGateway";
 import { formatLflPercentLabel, roundLflPercent } from "@/utils/formatLflPercent";
 import { formatAnalyticalMetricDisplay } from "@/lib/analytics/display/formatAnalyticalMetricDisplay.js";
@@ -50,6 +51,8 @@ function formatMetricValueForHint(title: string, value: number | null | undefine
         case "Потерянная выручка":
         case "Потенциальная выручка":
             return formatMoney(value) ?? MISSING_DATA_LABEL;
+        case "Ср. назначаемость на прием":
+            return formatDisplayNumber(value);
         default:
             return String(value);
     }
@@ -168,8 +171,12 @@ export function buildExcelMetricCardData(
         /** Progressive status for connected OUKR card only. */
         factStatus?: AnalyticalDisplayStatus;
         factCoverage?: AnalyticalDisplayCoverage | null;
+        /** Hide intermediate fact values until the current-period calculation finishes. */
+        factPending?: boolean;
         description?: string;
         lfl?: HomeLflMetric;
+        /** Hide LFL until the previous-period calculation finishes. */
+        lflPending?: boolean;
     }
 ): MetricCardData {
     const description = options.description ?? (options.available ? undefined : MISSING_DATA_HINT);
@@ -239,6 +246,12 @@ export function buildExcelMetricCardData(
             factHint = oukrDisplay.title;
             break;
         }
+        case "Ср. назначаемость на прием":
+            factDisplay =
+                factValue == null || !Number.isFinite(factValue)
+                    ? MISSING_DATA_LABEL
+                    : formatDisplayNumber(factValue);
+            break;
         default:
             factDisplay =
                 factValue == null || !Number.isFinite(factValue)
@@ -257,12 +270,33 @@ export function buildExcelMetricCardData(
 
     const lfl = options.lfl;
     let leftFilter: MetricFilterData | undefined;
+    const factPending = Boolean(options.factPending);
+    const lflPending = Boolean(options.lflPending);
 
     if (config.bars.lfl?.enabled) {
         const lflLabel = config.bars.lfl.label ?? "LFL (к пред. месяцу)";
-        const hint = buildLflHint(config.title, lfl);
+        const hint = lflPending ? "Расчёт LFL…" : buildLflHint(config.title, lfl);
 
-        if (lfl?.available && lfl.percent != null && Number.isFinite(lfl.percent)) {
+        if (lflPending) {
+            metrics.push({
+                label: lflLabel,
+                value: 0,
+                variant: "neutral",
+                displayValue: "…",
+                hint,
+                pending: true,
+            });
+
+            if (config.filters.left) {
+                leftFilter = {
+                    label: leftTitle,
+                    value: 0,
+                    missing: false,
+                    pending: true,
+                    variant: "neutral",
+                };
+            }
+        } else if (lfl?.available && lfl.percent != null && Number.isFinite(lfl.percent)) {
             const displayPercent = roundLflPercent(lfl.percent);
             const variant = lflVariant(
                 displayPercent,
@@ -309,7 +343,12 @@ export function buildExcelMetricCardData(
         metrics,
         // No plan in excel export — keep layout with dashes instead of inventing targets.
         factDisplay,
-        factHint,
+        factPending,
+        factHint: factPending
+            ? options.factStatus === "pending" || options.factStatus == null
+                ? `Расчёт: ${config.title}…`
+                : factHint
+            : factHint,
         planDisplay: MISSING_DATA_LABEL,
         centralValueOnly: false,
         unit: config.unit,

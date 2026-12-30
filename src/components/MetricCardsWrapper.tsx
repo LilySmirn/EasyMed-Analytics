@@ -32,6 +32,7 @@ import { MISSING_DATA_LABEL } from "@/lib/excelDataset/types";
 import {
     pollOukrEnrichment,
     readOukrFields,
+    type PollOukrEnrichmentOptions,
 } from "@/lib/analytics/client/oukrEnrichment";
 import type {
     AnalyticalDisplayCoverage,
@@ -41,10 +42,10 @@ import { normalizeAnalyticalDisplayStatus } from "@/lib/analytics/display/format
 
 const LOADING_HINT = "Загрузка показателей…";
 const OUKR_CARD_TITLE = "Соблюдение ОУКР";
+const AVG_ASSIGNMENTS_CARD_TITLE = "Ср. назначаемость на прием";
 const LOST_REVENUE_CARD_TITLE = "Потерянная выручка";
 const POTENTIAL_REVENUE_CARD_TITLE = "Потенциальная выручка";
 const ACTUAL_REVENUE_CARD_TITLE = "Выручка";
-const OUKR_PENDING_DISPLAY = "…";
 
 const PROGRESSIVE_CARD_TITLES = new Set([
     OUKR_CARD_TITLE,
@@ -94,7 +95,8 @@ function factValueForCard(
     oukrAssignability: number | null = null,
     lostRevenue: number | null = null,
     potentialRevenue: number | null = null,
-    actualRevenue: number | null = null
+    actualRevenue: number | null = null,
+    avgAssignmentsPerVisit: number | null = null
 ): number | null {
     switch (title) {
         case "Приёмы":
@@ -107,6 +109,8 @@ function factValueForCard(
             return totals.repeatedVisits;
         case OUKR_CARD_TITLE:
             return oukrAssignability;
+        case AVG_ASSIGNMENTS_CARD_TITLE:
+            return avgAssignmentsPerVisit;
         case LOST_REVENUE_CARD_TITLE:
             return lostRevenue;
         case POTENTIAL_REVENUE_CARD_TITLE:
@@ -114,6 +118,66 @@ function factValueForCard(
         default:
             return null;
     }
+}
+
+function finalizeProgressiveStatus(
+    status: AnalyticalDisplayStatus,
+    value: number | null
+): AnalyticalDisplayStatus {
+    if (status !== "pending") return status;
+    return value != null && Number.isFinite(value) ? "partial" : "error";
+}
+
+function isFiniteMetricValue(value: number | null | undefined): value is number {
+    return value != null && Number.isFinite(value);
+}
+
+function mergeProgressiveMoneyState(
+    previous: ProgressiveMoneyState,
+    next: ProgressiveMoneyState
+): ProgressiveMoneyState {
+    if (!isFiniteMetricValue(next.value) && isFiniteMetricValue(previous.value)) {
+        return previous;
+    }
+    if (next.status === "pending" && isFiniteMetricValue(previous.value)) {
+        return previous;
+    }
+    return next;
+}
+
+function shouldIgnoreRegressiveChunk(
+    done: boolean,
+    readyCount: number,
+    lastReadyCount: number
+): boolean {
+    if (done) return false;
+    return readyCount < lastReadyCount;
+}
+
+/**
+ * Home cards wait for a finished period calculation. The shared poller treats
+ * a flat unitsReady as a stall, but KR warmup can keep unitsReady unchanged
+ * for many rounds. Retry instead of publishing dashes for unfinished metrics.
+ */
+const HOME_ENRICHMENT_POLL = {
+    maxRounds: 240,
+    maxStallRounds: 40,
+    maxFingerprintResets: 12,
+} as const;
+
+async function pollHomeEnrichmentUntilDone(
+    options: PollOukrEnrichmentOptions
+): Promise<"done" | "cancelled" | "gave-up"> {
+    let lastResult: "done" | "cancelled" | "gave-up" = "gave-up";
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        if (options.shouldCancel?.()) return "cancelled";
+        lastResult = await pollOukrEnrichment({
+            ...options,
+            ...HOME_ENRICHMENT_POLL,
+        });
+        if (lastResult !== "gave-up") return lastResult;
+    }
+    return lastResult;
 }
 
 function isoPeriodToDateRange(period: { from: string; to: string } | null | undefined) {
@@ -206,9 +270,6 @@ function buildExcelLoadingCards(): MetricCardData[] {
         const centralValueOnly =
             config.factDisplay.valuePosition === "center" ||
             (config.referenceType === "none" && !config.bars.fact?.enabled);
-        const isProgressive = PROGRESSIVE_CARD_TITLES.has(config.title);
-        const pendingOrMissing = isProgressive ? OUKR_PENDING_DISPLAY : MISSING_DATA_LABEL;
-
         const metrics = [];
         if (config.bars.fact?.enabled || centralValueOnly) {
             metrics.push({
@@ -216,8 +277,8 @@ function buildExcelLoadingCards(): MetricCardData[] {
                 value: 0,
                 variant: "neutral" as const,
                 displayValue: centralValueOnly
-                    ? pendingOrMissing
-                    : `Факт ${pendingOrMissing}`,
+                    ? MISSING_DATA_LABEL
+                    : `Факт ${MISSING_DATA_LABEL}`,
             });
         }
         if (config.bars.lfl?.enabled) {
@@ -226,6 +287,8 @@ function buildExcelLoadingCards(): MetricCardData[] {
                 value: 0,
                 variant: "neutral" as const,
                 displayValue: MISSING_DATA_LABEL,
+                pending: true,
+                hint: "Расчёт LFL…",
             });
         }
 
@@ -234,7 +297,9 @@ function buildExcelLoadingCards(): MetricCardData[] {
             metrics,
             centralValueOnly,
             unit: config.unit,
-            factDisplay: centralValueOnly ? undefined : pendingOrMissing,
+            factDisplay: centralValueOnly ? undefined : MISSING_DATA_LABEL,
+            factPending: true,
+            factHint: LOADING_HINT,
             planDisplay: centralValueOnly ? undefined : MISSING_DATA_LABEL,
             filters: {
                 left: config.filters.left
@@ -269,7 +334,9 @@ function buildExcelCards(
     lostRevenue: ProgressiveMoneyState = PENDING_MONEY,
     potentialRevenue: ProgressiveMoneyState = PENDING_MONEY,
     actualRevenue: ProgressiveMoneyState = PENDING_MONEY,
-    progressiveLfl?: Partial<Record<string, ExcelHomeMetricsResponse["lfl"][string]>>
+    progressiveLfl?: Partial<Record<string, ExcelHomeMetricsResponse["lfl"][string]>>,
+    currentPeriodReady = true,
+    previousLflReady = true
 ): MetricCardData[] {
     const available = new Set(payload.availableCardTitles);
 
@@ -280,32 +347,44 @@ function buildExcelCards(
             potentialRevenue,
             actualRevenue
         );
+        const isProgressive = PROGRESSIVE_CARD_TITLES.has(config.title);
+        const factPending = isProgressive && !currentPeriodReady;
         return buildExcelMetricCardData(config, {
             available: available.has(config.title),
-            factValue: factValueForCard(
-                config.title,
-                payload.totals,
-                oukrAssignability,
-                lostRevenue.value,
-                potentialRevenue.value,
-                actualRevenue.value
-            ),
+            factValue: factPending
+                ? null
+                : factValueForCard(
+                      config.title,
+                      payload.totals,
+                      oukrAssignability,
+                      lostRevenue.value,
+                      potentialRevenue.value,
+                      actualRevenue.value,
+                      payload.avgAssignmentsPerVisit ?? null
+                  ),
             factStatus:
-                config.title === OUKR_CARD_TITLE
-                    ? normalizeAnalyticalDisplayStatus(oukrStatus) ?? "pending"
-                    : moneyState
-                      ? normalizeAnalyticalDisplayStatus(moneyState.status) ?? "pending"
-                      : undefined,
+                factPending
+                    ? "pending"
+                    : config.title === OUKR_CARD_TITLE
+                      ? normalizeAnalyticalDisplayStatus(oukrStatus) ?? "pending"
+                      : moneyState
+                        ? normalizeAnalyticalDisplayStatus(moneyState.status) ?? "pending"
+                        : undefined,
             factCoverage:
-                config.title === OUKR_CARD_TITLE
-                    ? oukrCoverage
-                    : moneyState
-                      ? moneyState.coverage
-                      : undefined,
+                factPending
+                    ? null
+                    : config.title === OUKR_CARD_TITLE
+                      ? oukrCoverage
+                      : moneyState
+                        ? moneyState.coverage
+                        : undefined,
+            factPending,
             description: payload.descriptions[config.title],
             lfl: PROGRESSIVE_MONEY_CARD_TITLES.has(config.title)
                 ? progressiveLfl?.[config.title]
                 : payload.lfl?.[config.title],
+            lflPending:
+                PROGRESSIVE_MONEY_CARD_TITLES.has(config.title) && !previousLflReady,
         });
     });
 }
@@ -325,6 +404,7 @@ export function MetricCardsWrapper() {
     const selectedFiltersKey = `${formatFilterValue(filters.specialty)}_${formatFilterValue(
         filters.type
     )}_${formatFilterValue(filters.branch)}`;
+    const homeMetricsUrl = buildUrlWithTopFilters("/api/metrics", filters, { dateRange });
 
     useEffect(() => {
         if (!filtersReady) {
@@ -345,14 +425,11 @@ export function MetricCardsWrapper() {
             }
 
             try {
-                const url = buildUrlWithTopFilters("/api/metrics", filters, { dateRange });
-                const payload = await dataGateway.getHomeMetrics(url);
+                const payload = await dataGateway.getHomeMetrics(homeMetricsUrl);
 
                 if (cancelled || requestId !== requestIdRef.current) return;
 
                 if (payload.source === "excel") {
-                    setCardsData(buildExcelCards(payload, null, "pending"));
-
                     let currentLostRevenue: ProgressiveMoneyState = { ...PENDING_MONEY };
                     let currentPotentialRevenue: ProgressiveMoneyState = { ...PENDING_MONEY };
                     let currentActualRevenue: ProgressiveMoneyState = { ...PENDING_MONEY };
@@ -362,7 +439,31 @@ export function MetricCardsWrapper() {
                     let oukrAssignability: number | null = null;
                     let oukrStatus: AnalyticalDisplayStatus = "pending";
                     let oukrCoverage: AnalyticalDisplayCoverage | null = null;
-                    let previousRevenueReady = !payload.previousPeriod;
+                    let currentPeriodReady = false;
+                    // previousTotals is filled only when the comparison period is
+                    // fully inside dataset coverage; otherwise LFL is unavailable.
+                    let previousRevenueReady =
+                        !payload.previousPeriod || payload.previousTotals == null;
+                    let currentReadyCount = -1;
+                    let previousReadyCount = -1;
+                    let completedProgressiveLfl:
+                        | Partial<Record<string, ExcelHomeMetricsResponse["lfl"][string]>>
+                        | undefined;
+
+                    setCardsData(
+                        buildExcelCards(
+                            payload,
+                            null,
+                            "pending",
+                            null,
+                            PENDING_MONEY,
+                            PENDING_MONEY,
+                            PENDING_MONEY,
+                            undefined,
+                            currentPeriodReady,
+                            previousRevenueReady
+                        )
+                    );
 
                     const publishCards = () => {
                         const progressiveLfl = previousRevenueReady
@@ -389,7 +490,15 @@ export function MetricCardsWrapper() {
                                       ACTUAL_REVENUE_CARD_TITLE
                                   ),
                               }
-                            : undefined;
+                            : completedProgressiveLfl;
+                        if (progressiveLfl) {
+                            const lost = progressiveLfl[LOST_REVENUE_CARD_TITLE];
+                            const potential = progressiveLfl[POTENTIAL_REVENUE_CARD_TITLE];
+                            const actual = progressiveLfl[ACTUAL_REVENUE_CARD_TITLE];
+                            if (lost?.available && potential?.available && actual?.available) {
+                                completedProgressiveLfl = progressiveLfl;
+                            }
+                        }
                         setCardsData(
                             buildExcelCards(
                                 payload,
@@ -399,70 +508,167 @@ export function MetricCardsWrapper() {
                                 currentLostRevenue,
                                 currentPotentialRevenue,
                                 currentActualRevenue,
-                                progressiveLfl
+                                progressiveLfl ?? completedProgressiveLfl,
+                                currentPeriodReady,
+                                previousRevenueReady
                             )
                         );
                     };
 
-                    // Progressive OUKR + KR revenue: visit-level analytics, shared polling.
-                    void pollOukrEnrichment({
-                        filters,
-                        dateRange,
-                        groupBy: "none",
-                        grain: "visit",
-                        onChunk: (chunk) => {
-                            if (cancelled || requestId !== requestIdRef.current) return;
-                            const group = chunk.groups.find((item) => item.key === "all") ??
-                                chunk.groups[0];
-                            if (!group) return;
-                            const fields = readOukrFields(group);
-                            oukrAssignability = fields.assignability;
-                            oukrStatus = fields.status;
-                            oukrCoverage = fields.coverage;
-                            currentLostRevenue = {
-                                value: fields.lostRevenue,
-                                status: fields.lostRevenueStatus,
-                                coverage: fields.lostRevenueCoverage,
-                            };
-                            currentPotentialRevenue = {
-                                value: fields.potentialRevenue,
-                                status: fields.potentialRevenueStatus,
-                                coverage: fields.potentialRevenueCoverage,
-                            };
-                            currentActualRevenue = {
-                                value: fields.actualRevenue,
-                                status: fields.actualRevenueStatus,
-                                coverage: fields.actualRevenueCoverage,
-                            };
-                            publishCards();
-                        },
-                        shouldCancel: () =>
-                            cancelled || requestId !== requestIdRef.current,
-                    });
+                    const finalizeCurrentProgressive = () => {
+                        currentPeriodReady = true;
+                        oukrStatus = finalizeProgressiveStatus(oukrStatus, oukrAssignability);
+                        currentLostRevenue = {
+                            ...currentLostRevenue,
+                            status: finalizeProgressiveStatus(
+                                currentLostRevenue.status,
+                                currentLostRevenue.value
+                            ),
+                        };
+                        currentPotentialRevenue = {
+                            ...currentPotentialRevenue,
+                            status: finalizeProgressiveStatus(
+                                currentPotentialRevenue.status,
+                                currentPotentialRevenue.value
+                            ),
+                        };
+                        currentActualRevenue = {
+                            ...currentActualRevenue,
+                            status: finalizeProgressiveStatus(
+                                currentActualRevenue.status,
+                                currentActualRevenue.value
+                            ),
+                        };
+                        publishCards();
+                    };
 
-                    const previousRange = isoPeriodToDateRange(payload.previousPeriod);
-                    if (previousRange) {
-                        void pollOukrEnrichment({
+                    // Progressive OUKR + KR revenue: visit-level analytics, shared polling.
+                    // Current period first, then previous — parallel polls thrash the
+                    // process cache and can leave cards in pending.
+                    void (async () => {
+                        const currentPoll = await pollHomeEnrichmentUntilDone({
+                            filters,
+                            dateRange,
+                            groupBy: "none",
+                            grain: "visit",
+                            onChunk: (chunk) => {
+                                if (cancelled || requestId !== requestIdRef.current) return;
+                                if (
+                                    shouldIgnoreRegressiveChunk(
+                                        chunk.progress.done,
+                                        chunk.progress.unitsReady,
+                                        currentReadyCount
+                                    )
+                                ) {
+                                    return;
+                                }
+                                currentReadyCount = Math.max(
+                                    currentReadyCount,
+                                    chunk.progress.unitsReady
+                                );
+                                const group = chunk.groups.find((item) => item.key === "all") ??
+                                    chunk.groups[0];
+                                if (group) {
+                                    const fields = readOukrFields(group);
+                                    if (
+                                        isFiniteMetricValue(fields.assignability) ||
+                                        !isFiniteMetricValue(oukrAssignability)
+                                    ) {
+                                        oukrAssignability = fields.assignability;
+                                        oukrStatus = fields.status;
+                                        oukrCoverage = fields.coverage;
+                                    }
+                                    currentLostRevenue = mergeProgressiveMoneyState(currentLostRevenue, {
+                                        value: fields.lostRevenue,
+                                        status: fields.lostRevenueStatus,
+                                        coverage: fields.lostRevenueCoverage,
+                                    });
+                                    currentPotentialRevenue = mergeProgressiveMoneyState(
+                                        currentPotentialRevenue,
+                                        {
+                                            value: fields.potentialRevenue,
+                                            status: fields.potentialRevenueStatus,
+                                            coverage: fields.potentialRevenueCoverage,
+                                        }
+                                    );
+                                    currentActualRevenue = mergeProgressiveMoneyState(
+                                        currentActualRevenue,
+                                        {
+                                            value: fields.actualRevenue,
+                                            status: fields.actualRevenueStatus,
+                                            coverage: fields.actualRevenueCoverage,
+                                        }
+                                    );
+                                }
+                                // Intermediate chunk totals look like final values — keep the
+                                // spinner until the current period calculation is complete.
+                                if (!chunk.progress.done) return;
+                                currentPeriodReady = true;
+                                publishCards();
+                            },
+                            shouldCancel: () =>
+                                cancelled || requestId !== requestIdRef.current,
+                        });
+
+                        if (cancelled || requestId !== requestIdRef.current) return;
+                        if (currentPoll !== "cancelled") {
+                            finalizeCurrentProgressive();
+                        }
+
+                        const previousRange = isoPeriodToDateRange(payload.previousPeriod);
+                        // Comparison outside coverage: LFL is already a dash, skip previous poll.
+                        if (!previousRange || payload.previousTotals == null) return;
+
+                        const previousPoll = await pollHomeEnrichmentUntilDone({
                             filters,
                             dateRange: previousRange,
                             groupBy: "none",
                             grain: "visit",
                             onChunk: (chunk) => {
                                 if (cancelled || requestId !== requestIdRef.current) return;
+                                if (
+                                    shouldIgnoreRegressiveChunk(
+                                        chunk.progress.done,
+                                        chunk.progress.unitsReady,
+                                        previousReadyCount
+                                    )
+                                ) {
+                                    return;
+                                }
+                                previousReadyCount = Math.max(
+                                    previousReadyCount,
+                                    chunk.progress.unitsReady
+                                );
                                 if (!chunk.progress.done) return;
                                 const group = chunk.groups.find((item) => item.key === "all") ??
                                     chunk.groups[0];
                                 const previousFields = group ? readOukrFields(group) : null;
-                                previousLostRevenue = previousFields?.lostRevenue ?? null;
-                                previousPotentialRevenue = previousFields?.potentialRevenue ?? null;
-                                previousActualRevenue = previousFields?.actualRevenue ?? null;
+                                previousLostRevenue = isFiniteMetricValue(previousFields?.lostRevenue)
+                                    ? previousFields.lostRevenue
+                                    : previousLostRevenue;
+                                previousPotentialRevenue = isFiniteMetricValue(
+                                    previousFields?.potentialRevenue
+                                )
+                                    ? previousFields.potentialRevenue
+                                    : previousPotentialRevenue;
+                                previousActualRevenue = isFiniteMetricValue(
+                                    previousFields?.actualRevenue
+                                )
+                                    ? previousFields.actualRevenue
+                                    : previousActualRevenue;
                                 previousRevenueReady = true;
                                 publishCards();
                             },
                             shouldCancel: () =>
                                 cancelled || requestId !== requestIdRef.current,
                         });
-                    }
+
+                        if (cancelled || requestId !== requestIdRef.current) return;
+                        if (previousPoll !== "done" && !previousRevenueReady) {
+                            previousRevenueReady = true;
+                            publishCards();
+                        }
+                    })();
                 } else {
                     const mockPayload = payload as MockHomeMetricsResponse;
                     setCardsData(
@@ -503,7 +709,7 @@ export function MetricCardsWrapper() {
         return () => {
             cancelled = true;
         };
-    }, [filters, dateRange, filtersReady, selectedFiltersKey]);
+    }, [filtersReady, homeMetricsUrl, selectedFiltersKey]);
 
     return (
         <div className="w-full">

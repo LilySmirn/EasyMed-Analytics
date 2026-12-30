@@ -35,11 +35,11 @@ const progressBarVariants = tv({
 export type ProgressBarVariant = VariantProps<typeof progressBarVariants>["variant"];
 
 interface ProgressBarProps
-    extends React.HTMLProps<HTMLDivElement>,
+    extends Omit<React.HTMLProps<HTMLDivElement>, "label">,
         VariantProps<typeof progressBarVariants> {
     value?: number;
     max?: number;
-    label?: string;
+    label?: React.ReactNode;
     showAnimation?: boolean;
     mode?: "progress" | "indicator";
 }

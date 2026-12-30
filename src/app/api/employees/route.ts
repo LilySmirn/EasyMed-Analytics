@@ -25,6 +25,9 @@ export async function GET(request: Request) {
         doctor: searchParams.get("doctor"),
         dateFrom: searchParams.get("dateFrom") ?? searchParams.get("from"),
         dateTo: searchParams.get("dateTo") ?? searchParams.get("to"),
+        nosology: searchParams.get("nosology"),
+        mkb: searchParams.get("mkb"),
+        mkbCode: searchParams.get("mkbCode"),
     });
 
     if (!includeMeta) {
